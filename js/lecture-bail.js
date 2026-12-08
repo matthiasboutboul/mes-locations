@@ -1,0 +1,460 @@
+/* Mes locations — lecture d'un bail d'habitation (loi du 6 juillet 1989).
+   Cherche par mots-clés, dans le texte du PDF, les renseignements de la fiche d'un logement,
+   avec la page et le passage du bail. Tout se passe dans le navigateur : rien n'est envoyé. */
+(function (root) {
+  'use strict';
+  const MOIS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'];
+  const NB = { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, douze: 12 };
+  const DUREES = [36, 72, 12, 9];
+
+  const clean = s => String(s || '').replace(/\r\n?/g, '\n').replace(/[    \t\f]/g, ' ')
+    .replace(/[‘’ʼ´`]/g, "'").replace(/[“”„]/g, '"').replace(/[‐-―−]/g, '-')
+    .replace(/ﬁ/g, 'fi').replace(/ﬂ/g, 'fl').replace(/ﬀ/g, 'ff').replace(/œ/g, 'oe').replace(/Œ/g, 'OE')
+    .replace(/(\p{L})-\n(\p{Ll})/gu, '$1$2').replace(/(^|[\s(])[{|](?=\d{2,3}(?:[,.]\d{2})?\s*(?:€|euros?\b))/gm, '$11')
+    .replace(/ {2,}/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n');
+  // Minuscules sans accents, même longueur que le texte d'origine (les positions restent valables).
+  const fold = s => { let o = ''; for (let i = 0; i < s.length; i++) { const c = s[i], d = (c.normalize('NFD')[0] || c).toLowerCase(); o += d.length === 1 ? d : c; } return o; };
+  const dayNum = s => /^(1\s?er|ler|premier)$/.test(s) ? 1 : parseInt(s, 10);
+  const mkDate = (d, m, y) => {
+    if (y < 100) y += y < 60 ? 2000 : 1900;
+    const dt = new Date(y, m - 1, d);
+    return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d && y >= 1970 && y <= 2100 ? dt : null;
+  };
+  const fr = n => n.toLocaleString('fr-FR', { maximumFractionDigits: 2 });
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const qOf = s => /^(1|l|premier)/.test(s) ? 1 : /^(2|deuxieme|second)/.test(s) ? 2 : /^(3|troisieme)/.test(s) ? 3 : /^(4|quatrieme)/.test(s) ? 4 : 0;
+  const STREET = /\b(?:rue|avenue|av\.|boulevard|bd|allee|chemin|impasse|place|route|quai|cours|square|residence|lieu-dit|lotissement|hameau|voie|passage|promenade|faubourg|sentier|chaussee|cite|parvis|esplanade|montee|traverse|clos|domaine|villa)\b/;
+  const CITY = /\b(\d{5})\s+([A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ'\- ]{1,40}?)(?=\s*(?:$|\n|[,.;()]|\s-\s|\s(?:au|aux|et|dans|comprenant|represente|representee|ci-apres|designe|designee)\b))/;
+
+  function lire(pagesIn, opt) {
+    opt = opt || {};
+    const T0 = opt.today || new Date();
+    const pages = (pagesIn || []).map(clean);
+    const starts = []; let T = '';
+    pages.forEach(p => { starts.push(T.length); T += p + '\n\n\n'; });
+    const F = fold(T), G = F.replace(/\n/g, ' ');
+    const letters = (T.match(/\p{L}/gu) || []).length;
+    const R = {}, W = [];
+
+    const pageOf = i => { let k = 0; while (k + 1 < starts.length && starts[k + 1] <= i) k++; return k + 1; };
+    const lineStart = i => { const k = T.lastIndexOf('\n', i - 1); return k < 0 ? 0 : k + 1; };
+    const lineEnd = i => { const k = T.indexOf('\n', i); return k < 0 ? T.length : k; };
+    const excerpt = (a, b) => {
+      b = Math.max(b, a + 1);
+      let s = lineStart(a), e = lineEnd(b - 1), pre = '', post = '';
+      if (a - s > 80) { s = T.indexOf(' ', a - 70) + 1 || a - 70; pre = '…'; }
+      if (e - b > 70) { const k = T.indexOf(' ', b + 50); e = k > 0 && k < b + 80 ? k : b + 60; post = '…'; }
+      let x = T.slice(s, e).replace(/\s*\n\s*/g, ' ').trim();
+      if (x.length > 230) { x = x.slice(0, 228) + '…'; post = ''; }
+      return pre + x + post;
+    };
+    const put = (k, v, a, b, extra) => {
+      if (R[k] || v == null || v === '' || (typeof v === 'number' && isNaN(v))) return;
+      while (a < b - 1 && /\s/.test(T[a] || '')) a++;
+      R[k] = Object.assign({ v, page: pageOf(a), ex: excerpt(a, b) }, extra || {});
+    };
+    // Fin de la rubrique : la ligne suivante qui commence une autre rubrique (a), 2°, 3., B., IV., Article…).
+    const ITEM = /\n\s*(?:[a-h]\)|[1-9]\s?°|\d{1,2}\.\s|[a-h]\.\s|[ivx]{1,5}\.\s|article\b|-\s|•)/g;
+    const cut = (from, to) => { ITEM.lastIndex = from; const m = ITEM.exec(F); return m && m.index < to ? m.index : to; };
+    const scan = (anchors, take, win) => {
+      for (const re of anchors) {
+        const S = re.source.includes('\\n') ? F : G;
+        re.lastIndex = 0; let m;
+        while ((m = re.exec(S))) {
+          const a = m.index, b = a + m[0].length;
+          const r = take(b, cut(b, Math.min(F.length, b + (win || 160))), a, m);
+          if (r) return Object.assign({ a }, r);
+          if (!m[0].length) re.lastIndex++;
+        }
+      }
+      return null;
+    };
+
+    /* Montants : « 680 euros », « 590,00 € », « 1 180 € », « 1.150,00 € », « 680 (six cent…) euros » */
+    const AMT = /(\d{1,3}(?:[ .]\d{3})+|\d+)(?:,(\d{1,2})(?!\d)|\.(\d{2})(?!\d))?(?:\s*\([^)\n]{0,90}\))?\s*(?:€|euros?\b|eur\b)/g;
+    const amounts = (from, to, annual) => {
+      const out = []; AMT.lastIndex = from; let m;
+      while ((m = AMT.exec(F)) && m.index < to) {
+        if (/[\d,.]/.test(F[m.index - 1] || '') && /\d/.test(F[m.index - 2] || '')) { AMT.lastIndex = m.index + 1; continue; }
+        const j = m.index + m[0].length, after = F.slice(j, j + 16);
+        if (/^\s*(?:\/|par |le |du )\s*m(?:2|²|etre)/.test(after) || /^\s*m(?:2|²)\b/.test(after) || (!annual && /^\s*(?:\/\s*an\b|par an\b|annuel)/.test(after))) continue;
+        const ent = parseInt(m[1].replace(/[ .]/g, ''), 10), dec = m[2] ? +m[2] / (m[2].length === 1 ? 10 : 100) : m[3] ? +m[3] / 100 : 0;
+        out.push({ v: Math.round((ent + dec) * 100) / 100, i: m.index, j });
+      }
+      return out;
+    };
+    const amountIn = (from, to) => amounts(from, to)[0] || null;
+
+    /* Dates : « 01/09/2024 », « 1er septembre 2024 » */
+    const D1 = /\b(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*(\d{4}|\d{2})\b/g;
+    const D2 = new RegExp(`\\b(1\\s?er|ler|premier|\\d{1,2})\\s+(${MOIS.join('|')})\\s+(\\d{4})\\b`, 'g');
+    const dateIn = (from, to) => {
+      let best = null;
+      for (const re of [D1, D2]) {
+        re.lastIndex = from; let m;
+        while ((m = re.exec(F)) && m.index < to) {
+          const dt = re === D1 ? mkDate(+m[1], +m[2], +m[3]) : mkDate(dayNum(m[1]), MOIS.indexOf(m[2]) + 1, +m[3]);
+          if (dt) { if (!best || m.index < best.i) best = { v: dt, i: m.index, j: m.index + m[0].length }; break; }
+        }
+      }
+      return best;
+    };
+
+    /* ---------- Nature du document ---------- */
+    const count = (re, s) => (s.match(re) || []).length;
+    const sCom = count(/bail commercial|l\.? ?145-\d|code de commerce|fonds de commerce|propriete commerciale|baux commerciaux|indice des loyers commerciaux/g, G);
+    const sPro = count(/bail professionnel|usage (?:exclusivement )?professionnel|article 57 a\b/g, G);
+    const sHab = count(/6 juillet 1989|89-462|residence principale|usage d'habitation|bail d'habitation|location (?:d'un |de )?logement|contrat de location|logement (?:meuble|nu|vide)|locataire/g, G);
+    let kind = 'habitation';
+    if (letters < 150) kind = 'vide';
+    else if (!/\bbail\b|\blocation\b|\blocataire|\bbailleu|\bpreneur/.test(G)) kind = 'pasbail';
+    else if (/bail mobilite/.test(G)) kind = 'mobilite';
+    else if (sCom >= 2 && sCom > sHab) kind = 'commercial';
+    else if (sPro >= 2 && sPro > sHab) kind = 'professionnel';
+    if (kind === 'vide' || kind === 'pasbail') return { kind, fields: R, warn: W, letters, pages: pages.length };
+
+    /* ---------- Loyer ---------- */
+    const okLoyer = (a, b) => !/^\s*(?:de reference|annuel|de la periode|du logement objet|du dernier|acquitte|precedent)/.test(G.slice(b, b + 30)) &&
+      !/(?:complement|reference|montant total|dernier|precedent|ancien|hors)\s+(?:de |du |d')?$/.test(G.slice(Math.max(0, a - 24), a));
+    const loy = scan([
+      /montant du loyer(?: mensuel| principal| de base| initial| hors charges| hc)*/g,
+      /loyer (?:mensuel |principal |de base |nu |initial )*(?:hors charges|h\.? ?c\.?\b)/g,
+      /loyer (?:principal |de base |initial )?mensuel/g,
+      /moyennant (?:un|le) loyer/g,
+      /\bloyer (?:initial |de base |principal )?(?:est |sera )?(?:fixe|convenu|consenti)/g,
+      /(?:^|\n)\s*loyer\s*:?/g, /\bloyer\s*:/g
+    ], (b, to, a) => {
+      if (!okLoyer(a, b)) return null;
+      const m = amountIn(b, Math.min(to, b + 140));
+      return m && m.v >= 30 && m.v <= 30000 ? { v: m.v, b: m.j } : null;
+    });
+    if (loy) put('loyer', loy.v, loy.a, loy.b);
+    else {
+      const an = scan([/loyer annuel(?: hors charges)?/g], (b, to) => {
+        const m = amounts(b, Math.min(to, b + 140), true)[0];
+        return m && m.v >= 360 && m.v <= 360000 ? { v: Math.round(m.v / 12 * 100) / 100, b: m.j } : null;
+      });
+      if (an) put('loyer', an.v, an.a, an.b, { note: 'loyer annuel divisé par 12' });
+    }
+
+    /* ---------- Charges ---------- */
+    let chMode = '';
+    const CH = [
+      [/montant (?:des |de la )?provisions? (?:mensuelles? )?(?:(?:sur|pour|de|des) )+charges/g, 'provision'],
+      [/provisions? (?:mensuelles? )?(?:(?:sur|pour|de|des) )+charges(?: recuperables)?/g, 'provision'],
+      [/forfait (?:mensuel )?(?:de |des |pour )?charges|charges (?:mensuelles )?forfaitaires?/g, 'forfait'],
+      [/montant (?:mensuel )?des charges(?: recuperables)?/g, ''],
+      [/(?:^|\n)\s*charges(?: mensuelles| recuperables)?\s*:?/g, ''], [/\bcharges (?:mensuelles |recuperables )?:/g, '']
+    ];
+    for (const [re, mode] of CH) {
+      const r = scan([re], (b, to, a) => {
+        if (/hors\s*$/.test(F.slice(Math.max(0, a - 6), a))) return null;
+        const m = amountIn(b, Math.min(to, b + 120));
+        return m && m.v >= 0 && m.v <= 5000 ? { v: m.v, b: m.j } : null;
+      });
+      if (r) { put('charges', r.v, r.a, r.b); chMode = mode; break; }
+    }
+    const modal = scan([/modalites? de reglement des charges(?: recuperables)?/g], (b, to) => {
+      const s = F.slice(b, Math.min(to, b + 170)), p = /provision/.test(s), f = /forfait/.test(s);
+      return p !== f ? { v: p ? 'provision' : 'forfait', b: b + Math.min(s.length, 90) } : null;
+    }, 170);
+    const CHK = '(?:[☒☑■✓✔✗✘]|\\[ ?x ?\\]|\\( ?x ?\\))';
+    const box = new RegExp(CHK + '\\s*(?:des\\s+)?(provisions?|forfait)', 'g').exec(G);
+    if (box) put('chargesMode', /^prov/.test(box[1]) ? 'provision' : 'forfait', box.index, box.index + box[0].length);
+    else if (modal) put('chargesMode', modal.v, modal.a, modal.b);
+    else if (chMode && R.charges) R.chargesMode = { v: chMode, page: R.charges.page, ex: R.charges.ex };
+    else {
+      const fo = /forfait (?:mensuel )?(?:de |des )?charges|charges forfaitaires/.exec(G), pr = /provisions? (?:sur|pour) charges|regularisation annuelle/.exec(G);
+      if (fo && !pr) put('chargesMode', 'forfait', fo.index, fo.index + fo[0].length);
+      else if (pr && !fo) put('chargesMode', 'provision', pr.index, pr.index + pr[0].length);
+    }
+
+    /* ---------- Dépôt de garantie ---------- */
+    for (const re of [/montant du depot de garantie/g, /depot de garantie/g]) {
+      if (R.depot) break;
+      re.lastIndex = 0; let m;
+      while (!R.depot && (m = re.exec(G))) {
+        const a = m.index, b = a + m[0].length, to = cut(b, Math.min(F.length, b + 200));
+        const w = F.slice(b, Math.min(to, b + 60));
+        if (/^[^.\n]{0,40}?\b(?:neant|aucun|sans objet)\b/.test(w) || /\b(?:aucun|sans)\s+$/.test(F.slice(Math.max(0, a - 12), a))) { put('depot', 0, a, b + 12); break; }
+        const am = amountIn(b, to);
+        if (am && am.v > 0 && am.v < 100000) { put('depot', am.v, a, am.j); break; }
+        const before = amounts(Math.max(0, a - 110), a).pop();
+        if (before && a - before.j <= 40 && before.v > 0) { put('depot', before.v, before.i, b); break; }
+        const mm = /\b(un|une|1|deux|2)\s+mois\s+de\s+loyer/.exec(G.slice(b, to));
+        if (mm && R.loyer) { const n = NB[mm[1]] || +mm[1]; put('depot', Math.round(R.loyer.v * n * 100) / 100, a, b + mm.index + mm[0].length, { note: `calculé : ${n} mois de loyer`, how: 'deduit' }); break; }
+      }
+    }
+
+    if (R.depot && R.loyer && R.depot.v > 0) {
+      const p0 = Math.max(0, starts[R.depot.page - 1] || 0), at = G.indexOf(fold(R.depot.ex.replace(/^…/, '').slice(0, 25)), p0);
+      const mm = at >= 0 ? /\b(un|une|1|deux|2)\s+mois\s+de\s+loyer/.exec(G.slice(at, at + 320)) : null;
+      if (mm) { const n = NB[mm[1]] || +mm[1], c = Math.round(R.loyer.v * n * 100) / 100;
+        if (Math.abs(c - R.depot.v) > 1) R.depot.note = `le bail parle aussi de ${n} mois de loyer, soit ${fr(c)} € : vérifiez le montant`; }
+    }
+
+    /* ---------- Début et durée ---------- */
+    const deb = scan([
+      /date de prise d'effet(?: du (?:present )?(?:contrat|bail))?/g, /date d'effet(?: du (?:contrat|bail))?/g, /prise d'effet/g, /prend(?:ra)? effet/g,
+      /entree en jouissance/g, /date d'entree(?: dans les lieux)?/g, /debut du bail/g
+    ], (b, to) => { const d = dateIn(b, Math.min(to, b + 90)); return d ? { v: d.v, b: d.j } : null; }, 90) ||
+      scan([/(?:a compter du|a partir du|commencera a courir le|commence le|commencant le|debutant le|debutera le)/g], (b, to, a) => {
+        const ctx = G.slice(Math.max(0, a - 160), a);
+        if (!/duree|consenti|conclu|\bbail\b|contrat|location|loue/.test(ctx) || /revis|indexation|penalit|interet|regularis/.test(G.slice(Math.max(0, a - 70), a))) return null;
+        const d = dateIn(b, Math.min(to, b + 24)); return d ? { v: d.v, b: d.j } : null;
+      }, 30);
+    if (deb) put('debut', iso(deb.v), deb.a, deb.b);
+
+    const DURV = /\b(trois|3|six|6|un|une|1|douze|12|neuf|9|deux|2|dix|10|huit|8|sept|7|cinq|5|quatre|4|36|72|24|18)\s*(ans?|annees?|mois)\b/;
+    let dureeAutre = null;
+    const dur = scan([
+      /duree (?:initiale )?du (?:present )?(?:contrat|bail)(?: de location)?/g, /pour une (?:duree|periode)(?: initiale)?(?: de| d')?/g,
+      /(?:consenti|conclu|accorde|fait)e? pour/g, /(?:^|\n)\s*duree(?: du bail| initiale)?\s*:?/g, /\bduree\b/g
+    ], (b, to) => {
+      const s = G.slice(b, Math.min(to, b + 70)), m = DURV.exec(s);
+      if (!m || /preavis|conge|validite|garantie|travaux|diagnostic|essai|absence/.test(s.slice(0, m.index))) return null;
+      const n = NB[m[1]] || +m[1], months = /^an|^annee/.test(m[2]) ? n * 12 : n;
+      if (!DUREES.includes(months)) { if (!dureeAutre) dureeAutre = { months, ex: excerpt(b - 20, b + m.index + m[0].length), page: pageOf(b) }; return null; }
+      return { v: months, b: b + m.index + m[0].length };
+    }, 70);
+    if (dur) put('duree', dur.v, dur.a, dur.b);
+    else if (dureeAutre) W.push(`Le bail indique une durée de ${dureeAutre.months % 12 ? dureeAutre.months + ' mois' : dureeAutre.months / 12 + ' an' + (dureeAutre.months > 12 ? 's' : '')} (page ${dureeAutre.page}), que la fiche ne propose pas : choisissez la durée à la main.`);
+
+    /* ---------- Vide ou meublé ---------- */
+    {
+      const headEnd = Math.min(F.length, starts[1] || F.length, 900);
+      let sm = 0, sv = 0, am = -1, av = -1;
+      const MR = /(non[ -]?)?\bmeubl(?:ee?s?)\b/g, VR = /\b(?:logements?|locations?|locaux|local|lieux|appartement|maison|biens?)\s+(?:loue(?:e|s|es)?\s+)?(?:nue?s?|vides?)\b|\bvides? de (?:tout )?meubles?\b/g;
+      const tally = (from, to, w) => {
+        let n = 0, m; MR.lastIndex = from;
+        while ((m = MR.exec(G)) && m.index < to && n < 4) { n++; if (m[1]) { sv += w; if (av < 0) av = m.index; } else { sm += w; if (am < 0) am = m.index; } }
+        n = 0; VR.lastIndex = from;
+        while ((m = VR.exec(G)) && m.index < to && n < 4) { n++; sv += w; if (av < 0) av = m.index; }
+      };
+      tally(0, headEnd, 5); tally(headEnd, F.length, 1);
+      const bx = new RegExp(CHK + '\\s*(?:logement\\s+|location\\s+)?(non[ -]?meublee?|meublee?|vide|nue?)\\b', 'g'); let c;
+      while ((c = bx.exec(G))) { if (/meubl/.test(c[1]) && !/^non/.test(c[1])) { sm += 10; am = c.index; } else { sv += 10; av = c.index; } }
+      const x = /inventaire (?:et etat detaille )?du mobilier|liste (?:des|du) (?:meubles|mobilier|elements de mobilier)|2015-981|titre ier bis|article 25-3/.exec(G);
+      if (x) { sm += 3; if (am < 0) am = x.index; }
+      if (sm > sv && sm >= 2) put('type', 'meuble', am, am + 30);
+      else if (sv > sm && sv >= 1) put('type', 'vide', av, av + 30);
+    }
+
+    /* ---------- Classe énergie ---------- */
+    const dp = scan([
+      /niveau de performance(?: energetique)?(?: du logement)?/g, /(?:classe|etiquette|categorie)(?: d')?\s*(?:energie|energetique|de performance energetique|dpe)/g,
+      /diagnostic de performance energetique/g, /performance energetique/g, /consommation (?:d'energie|energetique)/g, /\bdpe\b/g
+    ], (b, to) => {
+      const s = T.slice(b, Math.min(to, b + 90)), re = /\b([A-G])\b/g; let m;
+      while ((m = re.exec(s))) {
+        const k = m.index, nx = s[k + 1] || '', pre = fold(s.slice(Math.max(0, k - 26), k));
+        if (nx === "'") continue;
+        if ((nx === '.' || nx === ')') && /(^|\n)\s*$/.test(s.slice(0, k))) continue;
+        if (!/(?:classe|categorie|etiquette|lettre|energie|energetique|dpe|logement)\)?\s*:?\s*["«(]?\s*$|[:=(«-]\s*$|(?:^|\n)\s*$/.test(pre)) continue;
+        return { v: m[1], b: b + k + 1 };
+      }
+      return null;
+    }, 90);
+    if (dp) put('dpe', dp.v, dp.a, dp.b);
+
+    /* ---------- Révision : IRL, clause, date ---------- */
+    {
+      const anchors = []; const AR = /\birl\b|indice de reference des loyers|indice (?:insee )?des loyers|revision|revise/g; let m;
+      while ((m = AR.exec(G))) anchors.push(m.index);
+      const QRE = /\b(1 ?er|ler|premier|1|2 ?(?:e|eme|nd)?|deuxieme|second|3 ?(?:e|eme)?|troisieme|4 ?(?:e|eme)?|quatrieme)\s+trimestre\b|\btrimestre\s*(?:n°\s*)?([1-4])\b|\bt([1-4])\s*20\d\d\b/g;
+      while ((m = QRE.exec(G))) {
+        const i = m.index;
+        if (!anchors.some(p => p >= i - 220 && p <= i + 60)) continue;
+        const q = m[1] ? qOf(m[1].replace(/\s/g, '')) : +(m[2] || m[3]);
+        if (q >= 1 && q <= 4) { put('trim', q, i, i + m[0].length); break; }
+      }
+      const no = /(?:pas de|aucune|sans) revision(?: du loyer)?|loyer (?:ne sera|n'est) pas revis|non revisable|ne (?:fera|pourra faire) l'objet d'aucune revision/.exec(G);
+      if (no) put('clause', false, no.index, no.index + no[0].length);
+      else {
+        const rv = /revis\w*/g; let x;
+        while ((x = rv.exec(G))) { const w = G.slice(Math.max(0, x.index - 250), x.index + 300); if (/\birl\b|indice de reference des loyers/.test(w)) { put('clause', true, x.index, x.index + 60); break; } }
+        if (!R.clause && R.trim) R.clause = { v: true, page: R.trim.page, ex: R.trim.ex };
+      }
+      const DM = new RegExp(`\\b(1 ?er|ler|premier|\\d{1,2})\\s+(${MOIS.join('|')})\\b(?!\\s+\\d{4})`);
+      const rd = scan([/date de (?:la )?revision(?: du loyer)?/g, /revise(?:e)?s? (?:chaque annee |annuellement |tous les ans )?(?:le|au)\b/g, /chaque annee,? le\b/g, /tous les ans,? le\b/g],
+        (b, to) => {
+          const s = G.slice(b, Math.min(to, b + 80));
+          const an = s.search(/anniversaire/), d = dateIn(b, Math.min(to, b + 80)), dm = DM.exec(s);
+          const first = [an >= 0 ? an : 1e9, d ? d.i - b : 1e9, dm ? dm.index : 1e9], k = first.indexOf(Math.min(...first));
+          if (Math.min(...first) === 1e9) return null;
+          if (k === 0) return { v: 'anniv', b: b + an + 12 };
+          if (k === 1) return { v: d.v, b: d.j };
+          return { v: { d: dayNum(dm[1].replace(/\s/g, '')), m: MOIS.indexOf(dm[2]) }, b: b + dm.index + dm[0].length };
+        }, 80);
+      if (rd && rd.v !== 'anniv') {
+        let dt = rd.v instanceof Date ? rd.v : null;
+        if (!dt) {
+          const base = R.debut ? new Date(R.debut.v + 'T00:00:00') : T0;
+          dt = new Date(base.getFullYear(), rd.v.m, Math.min(rd.v.d, 28));
+          if (rd.v.d > 28) { const last = new Date(base.getFullYear(), rd.v.m + 1, 0).getDate(); dt.setDate(Math.min(rd.v.d, last)); }
+          if (R.debut && dt.getMonth() === base.getMonth() && dt.getDate() === base.getDate()) dt = null;   // = date anniversaire
+          else if (dt <= base) dt.setFullYear(dt.getFullYear() + 1);
+        }
+        if (dt && !(R.debut && iso(dt) === R.debut.v)) put('revDate', iso(dt), rd.a, rd.b);
+      }
+    }
+
+    /* ---------- Jour de paiement ---------- */
+    for (const re of [
+      /\b(?:le|avant le|au plus tard le|jusqu'au|des le|chaque)\s+(1 ?er|ler|premier|\d{1,2})(?:\s+jour)?\s+(?:de chaque mois|du mois|de chaque|chaque mois|de chacun des mois|de chaque periode|de chaque echeance)/g,
+      /payables? (?:d'avance |mensuellement |a terme echu |a echoir |par avance )*(?:le |au plus tard le |avant le )(1 ?er|ler|premier|\d{1,2})\b/g,
+      /date (?:ou periode )?de paiement\s*:?\s*(?:le\s+)?(1 ?er|ler|premier|\d{1,2})\b/g
+    ]) {
+      if (R.jour) break;
+      let m;
+      while ((m = re.exec(G))) { const d = dayNum(m[1].replace(/\s/g, '')); if (d >= 1 && d <= 31) { put('jour', d, m.index, m.index + m[0].length); break; } }
+    }
+
+    /* ---------- Adresse du logement ---------- */
+    const addrFrom = from => {
+      let s = T.slice(from, from + 260).replace(/^[\s:,\-]+/, '').replace(/^(?:au|aux|à|a|en)\s+/i, '');
+      const L = s.split('\n'); let x = L[0];
+      if (L[1] && (/\b\d{5}\s*$/.test(x) || (!/\d{5}/.test(x) && /\d{5}/.test(L[1]))) && (x + L[1]).length < 220) x += ' ' + L[1];
+      const st = /,?\s*(?:comprenant|d'une (?:surface|superficie|contenance)|consistant|compose|designee?s?\b|ci-apres|a usage|dans un immeuble|faisant partie|dependant|type d'habitat|ainsi (?:determine|designe))|;|\(/.exec(fold(x));
+      if (st) x = x.slice(0, st.index);
+      const c = CITY.exec(x); if (c) x = x.slice(0, c.index + c[0].length);
+      x = x.replace(/[\s,.;:\-]+$/, '').trim();
+      const fx = fold(x);
+      return x.length >= 8 && x.length <= 180 && (STREET.test(fx.replace(/rez-de-chaussee/g, '')) || /\b\d{5}\b/.test(x)) && !/^\[/.test(x) ? x : null;
+    };
+    const ad = scan([
+      /localisation du logement\s*:?/g, /adresse (?:du |des )?(?:logement|bien|local|locaux|lieux)(?: loues?)?\s*:?/g, /designation (?:du logement|des locaux|du bien)\s*:?/g,
+      /(?:logement|appartement|maison|studio|bien|local|locaux|pavillon|chambre)s?(?: meublee?s?| vides?| nue?s?| d'habitation)?,?\s+(?:situee?s?|sise?s?)(?:\s+au|\s+a|\s*:)?/g,
+      /\b(?:situee?s?|sise?s?)\s+(?:au|a l'adresse suivante|a l'adresse)\s*:?/g
+    ], b => { const v = addrFrom(b); return v ? { v, b: T.indexOf(v.slice(-6), b) + 6 } : null; }, 260);
+    if (ad) {
+      put('adresse', ad.v, ad.a, Math.max(ad.b, ad.a + 10));
+      const cp = /\b(\d{5})\b/.exec(ad.v);
+      if (cp) put('zone', /^20/.test(cp[1]) ? 'corse' : /^9[78]/.test(cp[1]) ? 'dom' : 'metro', ad.a, ad.b, { how: 'deduit', note: 'd’après le code postal' });
+    }
+
+    /* ---------- Propriétaire et locataire ---------- */
+    const partyName = s => {
+      let x = s.replace(/^\s*\(s\)/, '').replace(/^[\s,;:.»"'\-)]+/, '').replace(/^(?:et|entre|1\)|2\)|a\)|b\))\s*:?\s+/i, '');
+      x = x.replace(/^(?:le |la |les )?(?:bailleu\w*|locataires?|colocataires?|preneurs?)(?:\(s\))?\s*:\s*/i, '');
+      const f = fold(x), m = /,|\s-\s|\n\n|\s(?:demeurant|domicilie|residant|ne le|nee le|nes le|dont |au capital|immatricule|represente|agissant|adresse|telephone|tel\b|tel\.|courriel|e-mail|email|siege)/.exec(f);
+      if (m) x = x.slice(0, m.index);
+      x = x.replace(/\s*\n\s*/g, ' ').replace(/[\s,;:.\-]+$/, '').replace(/\s+et$/i, '').trim();
+      x = x.replace(/^(?:[Ll]a|[Ll]e|[Ll]')\s*(?:soci[ée]t[ée]\s+)?(?=(?:SCI|SARL|SAS|SASU|SA|EURL|SNC|[A-ZÀ-Ý]{2,})\b)/, '');
+      return x.length >= 3 && x.length <= 120 && /[A-ZÀ-Ý]/.test(x) && !/^\[|soussign|ci-apres|^[a-zà-ÿ]/.test(x) ? x : null;
+    };
+    const partyAddr = s => {
+      const f = fold(s).replace(/\n/g, ' '), m = /(?:demeurant|domicilie(?:e|s|es)?|residant|dont le siege(?: social)? est(?: situe| fixe| etabli)?|siege social\s*:?|siege\s*:|adresse postale\s*:?)\s*(?:au|a|à|:)?\s*/.exec(f);
+      if (!m) return null;
+      let x = s.slice(m.index + m[0].length);
+      const st = /,\s*(?:personne|represente|designe|ci-apres|immatricul|agissant|ne le|nee le|telephone|tel\b|adresse electronique|courriel|e-mail|au capital|rcs|siret|qualite)|\s(?:represente|ci-apres|designe)/.exec(fold(x));
+      if (st) x = x.slice(0, st.index);
+      const c = CITY.exec(x); if (c) x = x.slice(0, c.index + c[0].length);
+      x = x.replace(/\s*\n\s*/g, ' ').replace(/[\s,.;:\-]+$/, '').trim();
+      return x.length >= 6 && x.length <= 160 && (STREET.test(fold(x)) || /\b\d{5}\b/.test(x)) ? x : null;
+    };
+    const contactOf = s => { const e = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/.exec(s); if (e) return e[0]; const p = /(?:\+33\s?|\b0)[1-9](?:[\s.-]?\d{2}){4}\b/.exec(s); return p ? p[0].replace(/\s+/g, ' ') : null; };
+    const blocks = { bailleur: null, locataire: null };
+    {
+      const ROLE = /(?:ci-?apres|ci-?dessous|ensemble|designee?s?|denommee?s?|appelee?s?|nommee?s?)[^\n.;]{0,40}?(?:«\s*|"\s*)?\b(?:le|la|les)\s+(bailleu(?:r|rs|resse)s?|locataires?|colocataires?|preneurs?)\b/g;
+      const BND = /entre les soussignes\s*:?|soussignes\s*:|designation des parties|\bentre\s*:|\bentre\b|\bet\s*:|\bd'une part\b|\bd'autre part\b/g, BN2 = /\n\s*et\s/g;
+      let m, prevEnd = 0;
+      while ((m = ROLE.exec(G))) {
+        const role = /^bailleu/.test(m[1]) ? 'bailleur' : 'locataire';
+        if (!blocks[role]) {
+          let from = Math.max(prevEnd, m.index - 450), x;
+          for (const [re, S] of [[BND, G], [BN2, F]]) { re.lastIndex = from; while ((x = re.exec(S)) && x.index < m.index) from = Math.max(from, x.index + x[0].length); }
+          const s = T.slice(from, m.index), name = partyName(s);
+          if (name) blocks[role] = { s, a: from, b: m.index, name };
+        }
+        prevEnd = m.index + m[0].length;
+        if (blocks.bailleur && blocks.locataire) break;
+      }
+      const LB = {
+        bailleur: /(?:nom(?:\set\sprenoms?)?(?:,?\sou\s(?:denomination|raison\ssociale))?\sdu\sbailleur|(?:^|\n)\s*(?:le |la )?bailleu(?:r|rs|resse)s?(?:\(s\))?(?=[\s:])|\bbailleur\s*:|\b(?:le|la)\sbailleu(?:r|resse)\s*,)\s*:?/g,
+        locataire: /(?:nom(?:\set\sprenoms?)?\sdu\s(?:ou\sdes\s)?locataires?|(?:^|\n)\s*(?:le |les )?(?:locataire|colocataire|preneur)s?(?:\(s\))?(?=[\s:])|\blocataires?(?:\(s\))?\s*:|\b(?:le|la)\slocataire\s*,)\s*:?/g
+      };
+      for (const role of ['bailleur', 'locataire']) {
+        if (blocks[role]) continue;
+        const re = LB[role]; let y;
+        while ((y = re.exec(F))) {
+          const b = y.index + y[0].length; let off = 0, s = T.slice(b, b + 260);
+          if (!s.split('\n')[0].trim()) { off = s.indexOf('\n') + 1; s = s.slice(off); }
+          const stop = /\n\s*(?:(?:le|la|les)\s)?(?:locataire|colocataire|preneur|bailleu|nom(?:\set\sprenoms?)?\sdu|ne\sle|nee\sle|adresse|type|nombre|prise|date|duree|loyer|provision|charges|paiement|revision|depot|etiquette|designation|objet|article|[ivx]+\.|\d\.|[a-h]\))/.exec(fold(s));
+          if (stop) s = s.slice(0, stop.index);
+          const name = partyName(s);
+          if (name) { blocks[role] = { s, a: y.index, b: b + off + Math.min(s.length, 120), name }; break; }
+        }
+      }
+      const bl = blocks.bailleur, lo = blocks.locataire;
+      if (bl) {
+        put('bailleur', bl.name, bl.a, bl.b);
+        const adr = partyAddr(bl.s); if (adr) put('bailleurAdr', adr, bl.a, bl.b);
+        const f = fold(bl.s + ' ' + bl.name);
+        let bt = null, note = '';
+        if (/\bsci\b|societe civile immobiliere/.test(f)) {
+          if (/familial/.test(f)) bt = 'sci';
+          else if (R.duree && R.duree.v === 72) bt = 'societe';
+          else { bt = 'sci'; note = 'vérifiez que la SCI est familiale (entre parents jusqu’au 4e degré) ; sinon, choisissez « Une autre société »'; }
+        } else if (/\b(?:sarl|sas|sasu|sa|eurl|snc|societe|office public|oph|esh|fonciere|personne morale)\b/.test(f)) bt = 'societe';
+        else if (/\b(?:m\.|mme|mlle|monsieur|madame|mr|personne physique)\b|^(?:m|mme)\b/.test(f) || /\b(?:m\.|mme|monsieur|madame)\s/i.test(bl.name)) bt = 'physique';
+        if (bt) put('bailleurType', bt, bl.a, bl.b, { how: 'deduit', note });
+      }
+      if (lo) {
+        put('locataire', lo.name, lo.a, lo.b);
+        const c = contactOf(lo.s); if (c) put('contact', c, lo.a, lo.b);
+      }
+      const fa = /\bfait a\s+([^,]{2,40}?)\s*,?\s+le\b/.exec(G);
+      if (fa) { const v = T.substr(fa.index + fa[0].indexOf(fa[1]), fa[1].length).trim(); if (/^[A-ZÀ-Ý]/.test(v) && !/\d/.test(v)) put('ville', v, fa.index, fa.index + fa[0].length + 12); }
+    }
+
+    /* ---------- Chauffage, immeuble, encadrement ---------- */
+    const ch = scan([/modalites? de production (?:de |du )?chauffage/g, /(?:mode|type|systeme) de chauffage/g, /\bchauffage\b/g], b => {
+      let e = lineEnd(b); const dot = F.indexOf('. ', b); if (dot > 0 && dot < e) e = dot; e = Math.min(e, b + 120);
+      const s = F.slice(b, e);
+      const v = /collecti/.test(s) ? 'collectif' : /pompe a chaleur|\bpac\b/.test(s) ? 'pac' : /chaudiere|\bgaz\b|fioul|fuel/.test(s) ? 'chaudiere' : /electrique|radiateur|convecteur/.test(s) ? 'elec' : /poele|\bbois\b|granule/.test(s) ? 'autre' : null;
+      return v ? { v, b: e } : null;
+    }, 120);
+    if (ch) put('chauffage', ch.v, ch.a, ch.b);
+    {
+      let m;
+      if ((m = /regime juridique de l'immeuble\s*:?\s*(.{0,40})/.exec(G)) && /copropriete|mono ?propriete|monopropriete/.test(m[1])) put('copro', /copropriete/.test(m[1]) && !/mono/.test(m[1]), m.index, m.index + m[0].length);
+      else if ((m = /type d'habitat\s*:?\s*(.{0,30})/.exec(G)) && /collectif|individuel/.test(m[1])) put('copro', /collectif/.test(m[1]), m.index, m.index + m[0].length);
+      else if ((m = /maison individuelle/.exec(G))) put('copro', false, m.index, m.index + m[0].length);
+      else if ((m = /immeuble collectif|reglement de copropriete|syndic de (?:la )?copropriete|en copropriete/.exec(G))) put('copro', true, m.index, m.index + m[0].length);
+      const enc = /(?:loyer de reference majore|soumis a l'encadrement(?: des loyers)?).{0,120}?:\s*(oui|non)\b/.exec(G);
+      if (enc) put('encadre', enc[1] === 'oui', enc.index, enc.index + enc[0].length);
+      else if ((m = /complement de loyer\s*:?\s*\d/.exec(G))) put('encadre', true, m.index, m.index + m[0].length);
+    }
+
+    /* ---------- Nom court du logement (déduit) ---------- */
+    if (R.adresse) {
+      const a = R.adresse.v, fa = fold(a);
+      const sm = /(?:^|[\s,])((?:rue|avenue|boulevard|bd|allee|chemin|impasse|place|route|quai|cours|square|residence|lieu-dit|lotissement|hameau|voie|passage|promenade|faubourg|sentier|cite|clos|domaine|villa)\b[^,\d\n]{2,45})/.exec(fa);
+      const street = sm ? a.substr(sm.index + sm[0].indexOf(sm[1]), sm[1].length).trim() : '';
+      const cm = CITY.exec(a), city = cm ? cm[2].trim() : '';
+      const pm = /nombre de pieces(?: principales)?\s*:?\s*(\d{1,2})\b|\b(?:appartement|logement)\s+(?:de type\s+)?[tf]([1-7])\b|\btype\s+[tf]([1-7])\b|\b([1-7])\s+pieces?\b/.exec(G);
+      const n = pm ? +(pm[1] || pm[2] || pm[3] || pm[4]) : 0;
+      const pre = /\bstudio\b/.test(G) && n <= 1 ? 'Studio ' : n >= 1 && n <= 9 ? `T${n} ` : /maison individuelle|\bune maison\b/.test(G) ? 'Maison ' : '';
+      const nom = street ? pre + street : city ? (pre || 'Logement ') + 'à ' + city : '';
+      if (nom) R.nom = { v: (nom[0].toUpperCase() + nom.slice(1)).replace(/\s+/g, ' ').slice(0, 60), page: R.adresse.page, ex: R.adresse.ex, how: 'deduit', note: 'proposé d’après l’adresse : modifiez-le à votre goût' };
+    }
+
+    /* ---------- Contrôles ---------- */
+    if (!R.duree && R.type && !dureeAutre) {
+      const v = R.type.v === 'meuble' ? 12 : R.bailleurType && R.bailleurType.v === 'societe' ? 72 : 36;
+      R.duree = { v, page: R.type.page, ex: R.type.ex, how: 'deduit', note: 'durée habituelle pour ce type de bail : la durée n’a pas été trouvée dans le bail' };
+    }
+    if (R.loyer && R.debut) {
+      const d = new Date(R.debut.v + 'T00:00:00');
+      if ((T0 - d) / 864e5 > 395) R.loyer.note = `loyer à la signature, en ${d.getFullYear()} : s’il a été révisé depuis, indiquez le loyer actuel`;
+    }
+    if (R.depot && R.loyer && R.depot.v > R.loyer.v * 2.05 && R.depot.v > 0) W.push(`Le dépôt de garantie lu (${fr(R.depot.v)} €) dépasse deux mois de loyer : vérifiez le montant.`);
+    if (R.charges && R.loyer && R.charges.v === R.loyer.v) delete R.charges;
+
+    return { kind, fields: R, warn: W, letters, pages: pages.length };
+  }
+
+  const api = { lire, version: 1 };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LectureBail = api;
+})(typeof window !== 'undefined' ? window : this);

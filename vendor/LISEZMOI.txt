@@ -1,0 +1,5 @@
+Bibliothèques libres utilisées par le lecteur de bail (lecture dans le navigateur) :
+- pdf.js 5.7.284 (Mozilla, licence Apache 2.0) : lecture des PDF — dossier pdfjs/
+- tesseract.js 7.0.0 et tesseract.js-core (licence Apache 2.0) : reconnaissance du texte des baux scannés — dossier tesseract/
+- Données de langue française tessdata « best_int » 4.0.0 (licence Apache 2.0) — tesseract/lang/ ; une copie en base64 (.b64.txt) sert aux hébergeurs qui refusent les fichiers .gz, lue par tesseract/worker-atlas.js
+Les fichiers sont hébergés avec le site : aucun appel à un service extérieur.
