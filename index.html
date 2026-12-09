@@ -197,7 +197,7 @@ p.bailnote{margin:-4px 0 10px}
     <p class="sync" id="sync" role="status">Ouverture…</p>
   </div>
   <nav class="wrap tabs" id="tabs" aria-label="Rubriques">
-    <a href="#accueil">Accueil</a><a href="#logements">Logements</a><a href="#loyers">Loyers</a><a href="#revision">Révision</a><a href="#charges">Charges</a><a href="#depart">Départ</a><a href="#impots">Impôts</a><a href="#memo">Aide-mémoire</a><a href="#sauvegarde">Sauvegarde</a>
+    <a href="#accueil">Accueil</a><a href="#logements">Mes biens</a><a href="#loyers">Loyers</a><a href="#revision">Révision</a><a href="#charges">Charges</a><a href="#depart">Départ</a><a href="#impots">Impôts</a><a href="#memo">Aide-mémoire</a><a href="#sauvegarde">Sauvegarde</a>
   </nav>
 </header>
 <main class="wrap" id="main"></main>
@@ -565,8 +565,8 @@ function render() {
   if (ui.pick) { ui.pick = false; const i = $('#bailF'); if (i) try { i.click(); } catch (e) {} }
   if (ui.rePdf) { const f = ui.rePdf; ui.rePdf = null; if ($('#logForm')) bailFile(f); }
 }
-const exBanner = () => S.logements.some(l => l.exemple) ? `<div class="banner"><p><b>Exemple.</b> Les logements marqués « Exemple » sont fictifs : ils montrent l’outil en cours d’utilisation.</p><button class="btn" data-act="clearex">Supprimer l’exemple et commencer</button></div>` : '';
-const emptyCard = () => `<section class="card"><h2>Commencez par un logement</h2><p>Indiquez son adresse, son locataire et son loyer. Le reste se calcule ensuite : loyers du mois, quittances, révision, échéances.</p><div class="btns"><button class="btn" data-act="add">Ajouter un logement</button><button class="btn line" data-act="addpdf">Ajouter avec le bail (PDF)</button><button class="btn line" data-act="addcom">Ajouter un local commercial</button>${S.logements.length ? '' : '<button class="btn line" data-act="demo">Voir un exemple</button>'}</div></section>`;
+const exBanner = () => S.logements.some(l => l.exemple) ? `<div class="banner"><p><b>Exemple.</b> Les biens marqués « Exemple » sont fictifs : ils montrent l’outil en cours d’utilisation.</p><button class="btn" data-act="clearex">Supprimer l’exemple et commencer</button></div>` : '';
+const emptyCard = () => `<section class="card"><h2>Commencez par un logement ou un local commercial</h2><p>Indiquez son adresse, son locataire et son loyer. Le reste se calcule ensuite : loyers du mois, quittances, révision, échéances.</p><div class="btns"><button class="btn" data-act="add">Ajouter un logement</button><button class="btn line" data-act="addpdf">Ajouter avec le bail (PDF)</button><button class="btn line" data-act="addcom">Ajouter un local commercial</button>${S.logements.length ? '' : '<button class="btn line" data-act="demo">Voir un exemple</button>'}</div></section>`;
 const exChip = l => l.exemple ? '<span class="chip">Exemple</span>' : '';
 const stampHTML = (e, k) => `<span class="stamp s-${e.s}${ui.flash && ui.flash === k ? ' new' : ''}">${LAB[e.s]}</span>`;
 function actHTML(l, ym, e) {
@@ -684,7 +684,7 @@ function vAccueil() {
   return h;
 }
 
-/* ---------- Logements ---------- */
+/* ---------- Mes biens (logements et locaux commerciaux) ---------- */
 function vLogements() {
   if (ui.edit) { const nw = ui.edit === 'new' || ui.edit === 'newcom', l = nw ? null : S.logements.find(x => x.id === ui.edit); if (l || nw) return l && isCom(l) || ui.edit === 'newcom' ? comForm(l) : logForm(l); ui.edit = null; }
   let h = exBanner() + `<div class="lhead"><h2>Mes logements</h2><div class="btns" style="margin:0"><button class="btn" data-act="add">Ajouter un logement</button><button class="btn line" data-act="addpdf">Ajouter avec le bail (PDF)</button></div></div>`;
