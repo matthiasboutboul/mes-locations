@@ -736,7 +736,7 @@ function bMark(el, f) {
   if (old && old.classList.contains('bailnote')) old.remove();
   box.classList.add('frombail');
   const n = document.createElement(chk ? 'p' : 'span'); n.className = chk ? 'small bailnote' : 'hint bailnote';
-  n.textContent = `${f.how === 'deduit' ? 'Déduit du bail' : 'Lu dans le bail'}, page ${f.page} : « ${f.ex} »${f.note ? ` (${f.note})` : ''}`;
+  n.textContent = `${f.how === 'deduit' ? 'Déduit du bail' : f.how === 'ia' ? 'Lu par Claude dans le bail' : 'Lu dans le bail'}, page ${f.page} : « ${f.ex} »${f.note ? ` (${f.note})` : ''}`;
   if (chk) box.after(n); else box.appendChild(n);
 }
 function bailUI(state, html) {
@@ -744,7 +744,7 @@ function bailUI(state, html) {
   i.hidden = state !== 'intro'; p.hidden = state !== 'prog'; r.hidden = state !== 'res';
   if (state === 'res') { r.innerHTML = html; typo(r); const h = r.querySelector('[tabindex="-1"]'); if (h) { h.focus({ preventScroll: true }); } $('#pdfBox').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
 }
-const bErr = m => bailUI('res', `<p class="note warn" role="alert" tabindex="-1">${esc(m)}</p><div class="btns"><button type="button" class="btn sm line" data-act="bailpick">Choisir un autre fichier</button></div>`);
+const bErr = (m, retry) => bailUI('res', `<p class="note warn" role="alert" tabindex="-1">${esc(m)}</p><div class="btns">${retry ? '<button type="button" class="btn sm" data-act="bailia">Réessayer avec Claude</button>' : ''}<button type="button" class="btn sm line" data-act="bailpick">Choisir un autre fichier</button></div>`);
 function bProgress(p) {
   const bar = $('#pdfBar'), t = $('#pdfTxt'), h = $('#pdfHint'); if (!bar) return;
   if (p.phase === 'load') { t.textContent = 'Ouverture du fichier…'; bar.removeAttribute('value'); }
@@ -757,7 +757,7 @@ async function bailFile(file) {
   const form = $('#logForm'); if (!form || !file || BL.ctrl) return;
   if (!/\.pdf$/i.test(file.name || '') && file.type !== 'application/pdf') return bErr('Ce fichier n’est pas un PDF. Choisissez le bail au format PDF.');
   if (file.size > 60e6) return bErr('Ce fichier est trop lourd (plus de 60 Mo). Essayez une version plus légère du PDF, ou remplissez les cases à la main.');
-  const ctrl = BL.ctrl = new AbortController();
+  const ctrl = BL.ctrl = new AbortController(); BL.file = file;
   bailUI('prog'); bProgress({ phase: 'load' }); $('#pdfHint').textContent = '';
   const stop = $('[data-act=bailstop]'); if (stop) stop.focus({ preventScroll: true });
   try {
@@ -776,7 +776,7 @@ async function bailFile(file) {
 function applyBail(form, r, out) {
   const isNew = !form.dataset.id, E = form.elements, filled = [], diffs = [];
   $$('.frombail', form).forEach(x => x.classList.remove('frombail')); $$('.bailnote', form).forEach(x => x.remove());
-  if (r.kind === 'manuscrit') return bErr('Ce bail a été rempli à la main. L’outil sait lire le texte imprimé, mais pas l’écriture manuscrite : pour ne pas mettre de fausses informations, il n’a rempli aucune case. Remplissez la fiche en regardant le bail : le loyer, les charges, le dépôt de garantie, la date de début et le nom du locataire suffisent pour commencer.');
+  if (r.kind === 'manuscrit') return bManu();
   if (r.kind === 'vide' || r.kind === 'pasbail') return bErr(r.kind === 'vide' ? 'Aucun texte n’a pu être lu dans ce PDF (pages blanches, ou scan illisible). Remplissez les cases à la main.' : 'Ce document ne ressemble pas à un bail : aucune case n’a été remplie.');
   for (const [k, f] of Object.entries(r.fields)) {
     const el = E[k]; if (!el || !el.tagName) continue;
@@ -796,6 +796,8 @@ function applyBail(form, r, out) {
   const W = [];
   if (r.kind === 'commercial' || r.kind === 'professionnel') W.push(`Ce document ressemble à un bail ${r.kind}. Cet outil est prévu pour les logements loués à des particuliers : vérifiez chaque case avec soin.`);
   if (r.kind === 'mobilite') W.push('C’est un bail mobilité (1 à 10 mois, logement meublé) : l’outil ne gère pas cette durée. Vérifiez la durée et la date de fin.');
+  if (out.ia) W.push('Bail lu par Claude à partir de l’écriture à la main : un nom ou un chiffre peut être mal lu. Comparez chaque case avec le bail avant d’enregistrer.');
+  if (out.iaPartial) W.push(`Seules les ${out.iaPartial} premières pages ont été envoyées à Claude : vérifiez le reste du bail.`);
   W.push(...r.warn);
   const lf = r.fields.loyer; if (lf && filled.includes('loyer') && /signature/.test(lf.note || '')) W.push(`Le loyer lu (${eur(lf.v)}) est celui de la signature du bail. S’il a été révisé depuis, mettez le loyer actuel dans la case.`);
   if (out.unreadPages.length) W.push(`${out.unreadPages.length > 1 ? 'Les pages ' + out.unreadPages.join(', ') + ' n’ont' : 'La page ' + out.unreadPages[0] + ' n’a'} pas pu être lue${out.unreadPages.length > 1 ? 's' : ''} : vérifiez ce qu’elle${out.unreadPages.length > 1 ? 's' : ''} contien${out.unreadPages.length > 1 ? 'nent' : 't'}.`);
@@ -810,6 +812,145 @@ function bailUse(k, btn) {
   const form = $('#logForm'), f = BL.last && BL.last.fields[k], el = form && form.elements[k]; if (!f || !el) return;
   bSet(el, bVal(k, f.v)); bMark(el, f); const li = btn.closest('li');
   if (li) li.innerHTML = `<span><b>${esc(BLAB[k] || k)}</b> : valeur du bail reprise (${esc(bShow(k, f.v))}). Pensez à enregistrer.</span>`;
+}
+
+/* Bail rempli à la main : dans la version Claude de l'outil, Claude peut lire l'écriture sur les images des pages.
+   Les pages ne partent qu'au clic sur « Lire l'écriture avec Claude », avec le compte Claude de la personne qui utilise l'outil. */
+const MANU = 'Ce bail a été rempli à la main. L’outil sait lire le texte imprimé, mais pas l’écriture manuscrite : pour ne pas mettre de fausses informations, il n’a rempli aucune case. Remplissez la fiche en regardant le bail : le loyer, les charges, le dépôt de garantie, la date de début et le nom du locataire suffisent pour commencer.';
+async function bIA() {
+  if (!inClaude || BL.iaOff) return null;
+  try { const s = await window.claude.use('sample'); if (!s) return null; const lim = await s.limits().catch(() => null); return lim && lim.images ? { s, lim } : null; }
+  catch (e) { return null; }
+}
+async function bManu() {
+  const ia = await bIA(); if (!$('#logForm')) return;
+  if (!ia || !BL.file) return bErr(MANU);
+  bailUI('res', `<p class="note" role="status" tabindex="-1">Ce bail a été rempli à la main. L’outil seul ne lit pas l’écriture manuscrite, mais Claude peut essayer de la lire. Les pages du bail lui seront envoyées, avec votre compte Claude.</p><div class="btns"><button type="button" class="btn" data-act="bailia">Lire l’écriture avec Claude</button><button type="button" class="btn sm line" data-act="bailpick">Choisir un autre fichier</button></div>`);
+}
+const bJpeg = c => new Promise(res => c.toBlob(res, 'image/jpeg', 0.85));
+// Une page en deux moitiés qui se chevauchent : l'écriture reste plus nette une fois l'image réduite avant l'envoi.
+async function bHalves(blob) {
+  const bm = await createImageBitmap(blob), w = bm.width, h = bm.height, hh = Math.ceil(h * 0.55), out = [];
+  for (const y of [0, h - hh]) { const c = document.createElement('canvas'); c.width = w; c.height = hh; c.getContext('2d').drawImage(bm, 0, y, w, hh, 0, 0, w, hh); out.push(await bJpeg(c)); c.width = c.height = 0; }
+  if (bm.close) bm.close(); return out;
+}
+function bPrompt(desc, typed) {
+  return `Tu lis un bail de location d'habitation français, imprimé puis rempli à la main, et scanné. Les images sont, dans l'ordre : ${desc.join(', ')}.
+Relève les renseignements ci-dessous tels qu'ils sont écrits dans le bail, écriture manuscrite comprise. Ne devine pas : si une case est vide, rayée ou illisible, mets null. Tiens compte des mentions rayées (« rayer la mention inutile ») et des cases cochées. Un montant écrit en lettres et en chiffres : si les deux ne concordent pas, préfère les lettres et mets "doute": true.
+Réponds uniquement par un objet JSON. Pour chaque renseignement trouvé : {"v": valeur, "page": numéro de la page, "lu": "le passage tel qu'il est écrit, 80 caractères au plus", "doute": true si l'écriture est difficile à lire, sinon false}.
+Clés et valeurs :
+- adresse : adresse du logement loué (numéro, rue, code postal, ville), texte
+- type : "vide" ou "meuble"
+- bailleur : nom du propriétaire (personne ou société), texte
+- bailleurAdr : adresse du propriétaire, texte
+- bailleurType : "physique" (une personne), "sci" (une SCI) ou "societe" (une autre société)
+- locataire : nom du ou des locataires, texte
+- contact : téléphone ou e-mail du locataire, texte
+- debut : date de début du bail, "AAAA-MM-JJ"
+- duree : durée du bail en mois, nombre (36 pour 3 ans, 72 pour 6 ans, 12 pour 1 an, 9 pour 9 mois)
+- loyer : loyer mensuel en euros, nombre ; s'il est écrit « charges comprises », donne ce montant et ajoute "cc": true
+- charges : charges ou provision sur charges par mois, en euros, nombre
+- chargesMode : "provision" ou "forfait"
+- depot : dépôt de garantie en euros, nombre
+- jour : jour du mois où le loyer se paie, nombre de 1 à 31
+- revision : date de la révision annuelle du loyer, "JJ/MM", ou "anniversaire" si c'est à la date anniversaire du bail
+- trim : trimestre de l'indice de référence des loyers (IRL), nombre de 1 à 4
+- dpe : classe énergie, une lettre de A à G
+- chauffage : "collectif", "chaudiere" (chaudière individuelle), "elec" (électrique), "pac" (pompe à chaleur) ou "autre"
+- copro : true si le logement est un appartement dans un immeuble collectif, false si c'est une maison individuelle
+- ville : ville où le bail a été signé (« Fait à … »), texte
+Exemple de réponse : {"loyer": {"v": 650, "page": 2, "lu": "six cent cinquante euros (650 €)", "doute": false}, "dpe": null}${typed ? `
+
+Texte des pages tapées à la machine du même bail, à utiliser aussi :
+${typed}` : ''}`;
+}
+function bFromIA(j, numPages) {
+  const F = {}, W = [];
+  if (!j || typeof j !== 'object' || Array.isArray(j)) return { kind: 'habitation', fields: F, warn: W };
+  const get = k => { const o = j[k]; if (o == null) return null; if (typeof o !== 'object') return { v: o }; return o.v == null || o.v === '' ? null : o; };
+  const put = (k, v, o, extra) => {
+    if (v == null || v === '' || (typeof v === 'number' && !isFinite(v))) return;
+    const page = Math.max(1, Math.min(numPages || 999, parseInt(o.page, 10) || 1));
+    F[k] = Object.assign({ v, page, ex: String(o.lu || '').replace(/\s+/g, ' ').trim().slice(0, 140) || '…', how: 'ia', note: o.doute === true ? 'écriture difficile à lire : vérifiez' : '' }, extra || {});
+  };
+  const str = (k, max) => { const o = get(k); if (o && typeof o.v === 'string' && o.v.trim()) put(k, o.v.replace(/\s+/g, ' ').trim().slice(0, max || 160), o); };
+  const amt = (k, lo, hi) => { const o = get(k); if (!o) return; const n = typeof o.v === 'number' ? o.v : num(String(o.v)); if (!isNaN(n) && n >= lo && n <= hi) put(k, Math.round(n * 100) / 100, o); };
+  const one = (k, vals) => { const o = get(k); if (o && vals.includes(String(o.v))) put(k, String(o.v), o); };
+  const int = (k, lo, hi) => { const o = get(k); const n = o ? parseInt(o.v, 10) : NaN; if (n >= lo && n <= hi) put(k, n, o); };
+  str('adresse'); one('type', ['vide', 'meuble']); str('bailleur', 120); str('bailleurAdr'); one('bailleurType', ['physique', 'sci', 'societe']);
+  str('locataire', 120); str('contact', 80);
+  { const o = get('debut'); const d = o && pd(String(o.v)); if (d && d.getFullYear() >= 1970 && d <= new Date(today().getFullYear() + 2, 0, 1)) put('debut', String(o.v), o); }
+  { const o = get('duree'); const n = o ? +o.v : 0; if ([36, 72, 12, 9].includes(n)) put('duree', n, o); }
+  amt('loyer', 30, 30000); amt('charges', 0, 5000); one('chargesMode', ['provision', 'forfait']); amt('depot', 0, 100000);
+  int('jour', 1, 31); int('trim', 1, 4);
+  { const o = get('dpe'); const v = o ? String(o.v).trim().toUpperCase() : ''; if (/^[A-G]$/.test(v)) put('dpe', v, o); }
+  one('chauffage', ['collectif', 'chaudiere', 'elec', 'pac', 'autre']);
+  { const o = get('copro'); if (o && typeof o.v === 'boolean') put('copro', o.v, o); }
+  str('ville', 60);
+  const rv = get('revision');
+  if (rv) {
+    const m = /^(\d{1,2})\s*[\/.-]\s*(\d{1,2})$/.exec(String(rv.v).trim());
+    if (m || /anniv/i.test(String(rv.v))) put('clause', true, rv);
+    if (m) {
+      const d = +m[1], mo = +m[2] - 1, base = F.debut ? pd(F.debut.v) : today();
+      if (d >= 1 && d <= 31 && mo >= 0 && mo <= 11) {
+        let dt = new Date(base.getFullYear(), mo, Math.min(d, new Date(base.getFullYear(), mo + 1, 0).getDate()));
+        if (F.debut && dt.getMonth() === base.getMonth() && dt.getDate() === base.getDate()) dt = null;
+        else if (dt <= base) dt.setFullYear(dt.getFullYear() + 1);
+        if (dt) put('revDate', iso(dt), rv);
+      }
+    }
+  }
+  if (F.adresse) {
+    const cp = /\b(\d{5})\b/.exec(F.adresse.v);
+    if (cp) F.zone = { v: /^20/.test(cp[1]) ? 'corse' : /^9[78]/.test(cp[1]) ? 'dom' : 'metro', page: F.adresse.page, ex: F.adresse.ex, how: 'deduit', note: 'd’après le code postal' };
+    const sm = /(?:^|[\s,])((?:rue|avenue|boulevard|bd|all[ée]e|chemin|impasse|place|route|quai|cours|square|r[ée]sidence)\b[^,\d\n]{2,45})/i.exec(F.adresse.v);
+    if (sm) { const st = sm[1].trim(); F.nom = { v: (st[0].toUpperCase() + st.slice(1)).slice(0, 60), page: F.adresse.page, ex: F.adresse.ex, how: 'deduit', note: 'proposé d’après l’adresse : modifiez-le à votre goût' }; }
+  }
+  const lo = get('loyer'), notes = [];
+  if (F.loyer && lo && lo.cc === true) { notes.push('le bail dit « charges comprises »'); W.push(`Le bail indique un loyer de ${eur(F.loyer.v)} charges comprises. Dans la fiche, le loyer est hors charges : séparez le loyer et les charges si vous les connaissez.`); }
+  if (F.loyer && F.debut && (today() - pd(F.debut.v)) / 864e5 > 395) notes.push(`loyer à la signature, en ${pd(F.debut.v).getFullYear()} : s’il a été révisé depuis, indiquez le loyer actuel`);
+  if (F.loyer && notes.length) F.loyer.note = [F.loyer.note, ...notes].filter(Boolean).join(' ; ');
+  if (F.depot && F.loyer && F.depot.v > F.loyer.v * 2.05) W.push(`Le dépôt de garantie lu (${eur(F.depot.v)}) dépasse deux mois de loyer : vérifiez le montant.`);
+  return { kind: 'habitation', fields: F, warn: W };
+}
+async function bailIA() {
+  const form = $('#logForm'), file = BL.file; if (!form || !file || BL.ctrl) return;
+  const ia = await bIA(); if (!ia) return bErr(MANU);
+  const ctrl = BL.ctrl = new AbortController(), MAXP = 12;
+  bailUI('prog'); const t = $('#pdfTxt'), bar = $('#pdfBar'), hint = $('#pdfHint');
+  t.textContent = 'Préparation des pages pour Claude…'; bar.removeAttribute('value'); hint.textContent = '';
+  const stop = $('[data-act=bailstop]'); if (stop) stop.focus({ preventScroll: true });
+  try {
+    try { await bailLibs(); } catch (e) { throw { code: 'lib' }; }
+    const out = await AtlasPDF.read(file, { signal: ctrl.signal, ocr: false, images: true, imageWidth: 1800, maxPages: MAXP });
+    if (!out.images.length) throw { code: 'noimg' };
+    const max = Math.max(1, ia.lim.images.maxCount || 1), imgs = [], desc = [];
+    let pages = out.images;
+    if (pages.length * 2 <= max) for (const im of pages) { imgs.push(...await bHalves(im.blob)); desc.push(`page ${im.page} (haut)`, `page ${im.page} (bas)`); }
+    else { pages = pages.slice(0, max); for (const im of pages) { imgs.push(im.blob); desc.push(`page ${im.page}`); } }
+    const sent = new Set(pages.map(im => im.page));
+    const typed = out.pages.map((x, k) => sent.has(k + 1) || !x.trim() ? '' : `--- page ${k + 1} ---\n${x.trim()}`).filter(Boolean).join('\n\n').slice(0, 40000);
+    if (ctrl.signal.aborted) throw { code: 'cancelled' };
+    t.textContent = 'Claude lit l’écriture du bail…';
+    hint.textContent = 'Comptez en général une à deux minutes. La première fois, Claude vous demande l’autorisation : répondez dans la fenêtre qui s’ouvre.';
+    const j = await ia.s.json(bPrompt(desc, typed), { images: imgs, signal: ctrl.signal });
+    if (ctrl.signal.aborted || !document.body.contains(form)) return;
+    const lastSent = Math.max(...sent), partial = out.images.length > pages.length || out.truncated ? lastSent : 0;
+    applyBail(form, bFromIA(j, out.numPages), { unreadPages: [], ocrPages: [], ocrFailed: false, truncated: false, numPages: out.numPages, ia: true, iaPartial: partial });
+  } catch (e) {
+    if (!document.body.contains(form)) return;
+    const c = e && (e.code || (e.name === 'AbortError' ? 'cancelled' : ''));
+    if (c === 'cancelled') bErr('Lecture arrêtée. Vous pouvez relancer la lecture par Claude, ou remplir la fiche à la main.', true);
+    else if (['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed', 'images_unavailable'].includes(c)) { BL.iaOff = true; bErr('Claude n’a pas été autorisé à lire ce bail. ' + MANU.slice(MANU.indexOf('Remplissez'))); }
+    else if (c === 'rate_limited') bErr('Claude ne peut pas répondre pour le moment : la limite d’utilisation de votre compte est peut-être atteinte. Réessayez plus tard, ou remplissez la fiche à la main.', true);
+    else if (c === 'session_expired') bErr('Votre connexion à Claude a expiré. Reconnectez-vous, puis réessayez.', true);
+    else if (c === 'image_rejected' || c === 'prompt_too_large') bErr('Les pages de ce bail sont trop lourdes pour être envoyées à Claude. Remplissez la fiche à la main.');
+    else if (c === 'lib') bErr('La lecture des PDF n’est pas disponible dans cette copie de l’outil. Remplissez les cases à la main.');
+    else if (c === 'password') bErr('Ce PDF est protégé par un mot de passe : l’outil ne peut pas l’ouvrir. Remplissez les cases à la main.');
+    else if (c === 'pdf' || c === 'noimg') bErr('Les pages de ce PDF n’ont pas pu être préparées pour Claude. Remplissez la fiche à la main.');
+    else bErr('Claude n’a pas réussi à lire ce bail. Vous pouvez réessayer, ou remplir la fiche à la main.', true);
+  } finally { if (BL.ctrl === ctrl) BL.ctrl = null; }
 }
 
 /* ---------- Loyers ---------- */
@@ -1348,6 +1489,7 @@ document.addEventListener('click', async ev => {
   else if (a === 'addpdf') { ui.edit = 'new'; ui.pick = true; go('logements'); }
   else if (a === 'bailpick') { const i = $('#bailF'); if (i) i.click(); }
   else if (a === 'bailstop') { if (BL.ctrl) BL.ctrl.abort(); }
+  else if (a === 'bailia') bailIA();
   else if (a === 'bailuse') bailUse(b.dataset.k, b);
   else if (a === 'edit') { ui.edit = id; go('logements'); }
   else if (a === 'cancel') { ui.edit = null; render(); window.scrollTo(0, 0); }
