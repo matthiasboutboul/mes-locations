@@ -764,7 +764,7 @@ async function bailFile(file) {
     try { await bailLibs(); } catch (e) { throw { code: 'lib' }; }
     const out = await AtlasPDF.read(file, { signal: ctrl.signal, onProgress: bProgress, maxPages: 60 });
     if (ctrl.signal.aborted || !document.body.contains(form)) return;
-    applyBail(form, LectureBail.lire(out.pages, { today: today() }), out);
+    applyBail(form, LectureBail.lire(out.pages, { today: today(), ocrPages: out.ocrPages }), out);
   } catch (e) {
     if (!document.body.contains(form)) return;
     if (e && e.name === 'AbortError') bErr('Lecture arrêtée. Vous pouvez choisir à nouveau le bail, ou remplir les cases à la main.');
@@ -776,6 +776,7 @@ async function bailFile(file) {
 function applyBail(form, r, out) {
   const isNew = !form.dataset.id, E = form.elements, filled = [], diffs = [];
   $$('.frombail', form).forEach(x => x.classList.remove('frombail')); $$('.bailnote', form).forEach(x => x.remove());
+  if (r.kind === 'manuscrit') return bErr('Ce bail a été rempli à la main. L’outil sait lire le texte imprimé, mais pas l’écriture manuscrite : pour ne pas mettre de fausses informations, il n’a rempli aucune case. Remplissez la fiche en regardant le bail : le loyer, les charges, le dépôt de garantie, la date de début et le nom du locataire suffisent pour commencer.');
   if (r.kind === 'vide' || r.kind === 'pasbail') return bErr(r.kind === 'vide' ? 'Aucun texte n’a pu être lu dans ce PDF (pages blanches, ou scan illisible). Remplissez les cases à la main.' : 'Ce document ne ressemble pas à un bail : aucune case n’a été remplie.');
   for (const [k, f] of Object.entries(r.fields)) {
     const el = E[k]; if (!el || !el.tagName) continue;
