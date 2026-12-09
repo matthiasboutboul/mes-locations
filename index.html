@@ -66,7 +66,7 @@ main{padding-block:24px 40px}
 @media(min-width:700px){.row{grid-template-columns:minmax(0,1fr) auto auto}.row .act{grid-column:auto;justify-content:flex-end}}
 .stamp{display:inline-block;border:2.5px solid currentColor;border-radius:6px;padding:1px 10px;font-weight:700;font-size:15px;text-transform:uppercase;letter-spacing:.03em;transform:rotate(-4deg);white-space:nowrap}
 .s-paye{color:var(--acc)}.s-partiel,.s-attendu{color:var(--ochre)}.s-impaye{color:var(--red)}
-.s-avenir,.s-rien{color:var(--muted);border-style:dashed;transform:none}
+.s-avenir,.s-rien,.s-avant{color:var(--muted);border-style:dashed;transform:none}
 .stamp.new{animation:stamp .4s ease-out}
 @keyframes stamp{from{transform:scale(1.7) rotate(-4deg);opacity:0}to{transform:scale(1) rotate(-4deg);opacity:1}}
 @media(prefers-reduced-motion:reduce){.stamp.new{animation:none}}
@@ -117,6 +117,7 @@ legend{font-weight:700;font-size:18px;padding:0 6px}
 .dot.partiel,.dot.attendu{color:var(--ochre);background:var(--ocht)}
 .dot.impaye{color:var(--red);background:var(--redt)}
 .dot.avenir{color:var(--muted);border-style:dashed}
+.dot.avant{color:var(--muted);border-style:dotted;opacity:.6}
 .legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin:12px 0 0;font-size:15px;color:var(--muted)}
 .legend span{display:inline-flex;align-items:center;gap:6px}
 .legend .dot{width:18px;height:18px;cursor:default}
@@ -124,6 +125,7 @@ legend{font-weight:700;font-size:18px;padding:0 6px}
 .note.warn{background:var(--redt)}
 .note>:last-child{margin-bottom:0}
 .chip{display:inline-block;font-size:13px;font-weight:700;padding:2px 10px;border-radius:999px;background:var(--ocht);color:var(--ochre);vertical-align:middle;margin-left:6px}
+.chip.com{background:var(--tint);color:var(--slate)}
 .muted{color:var(--muted)}.small{font-size:15px}.mb0{margin-bottom:0}
 .facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:12px 20px;margin:12px 0 6px}
 .facts dt{font-size:14px;color:var(--muted)}
@@ -199,7 +201,7 @@ p.bailnote{margin:-4px 0 10px}
   </nav>
 </header>
 <main class="wrap" id="main"></main>
-<footer class="wrap"><p>Outil personnel et gratuit pour la location de logements d’habitation (loi du 6 juillet 1989). Règles vérifiées le 7 décembre 2026 ; ce n’est pas un conseil juridique. En cas de doute, l’ADIL de votre département conseille gratuitement.</p></footer>
+<footer class="wrap"><p>Outil personnel et gratuit pour la location de logements (loi du 6 juillet 1989) et de locaux commerciaux (Code de commerce). Règles vérifiées le 7 décembre 2026 ; ce n’est pas un conseil juridique. En cas de doute, l’ADIL de votre département conseille gratuitement pour les logements ; pour un bail commercial, voyez un avocat ou un notaire.</p></footer>
 <dialog id="dlg" aria-label="Fenêtre"><div class="dlgin" id="dlgBody"></div></dialog>
 <div id="printArea"></div>
 <div id="toast" role="status" aria-live="polite"></div>
@@ -210,9 +212,20 @@ p.bailnote{margin:-4px 0 10px}
 const IRL = [[2023,1,138.61],[2023,2,140.59],[2023,3,141.03],[2023,4,142.06],[2024,1,143.46],[2024,2,145.17],[2024,3,144.51],[2024,4,144.64],[2025,1,145.47],[2025,2,146.68],[2025,3,145.77],[2025,4,145.78],[2026,1,146.60],[2026,2,148.37],[2026,3,148.06]];
 const irlGet = (y, q) => { const r = IRL.find(x => x[0] === y && x[1] === q); return r ? r[2] : null; };
 const irlPub = (y, q) => q < 4 ? new Date(y, q * 3, 15) : new Date(y + 1, 0, 15); // parution vers le 15 du mois qui suit le trimestre
+// Indices des baux commerciaux, INSEE, Informations rapides du 23 septembre 2026 : [année, trimestre, valeur]. Vérifié le 9 décembre 2026.
+// ILC (série 001532540, base 100 au 1er trimestre 2008), ILAT (série 001617112, base 100 au 1er trimestre 2010), ICC (série 000008630, base 100 au 4e trimestre 1953).
+const IDX = {
+  ILC: [[2020,1,116.23],[2020,2,115.42],[2020,3,115.70],[2020,4,115.79],[2021,1,116.73],[2021,2,118.41],[2021,3,119.70],[2021,4,118.59],[2022,1,120.61],[2022,2,123.65],[2022,3,126.13],[2022,4,126.05],[2023,1,128.68],[2023,2,131.81],[2023,3,133.66],[2023,4,132.63],[2024,1,134.58],[2024,2,136.72],[2024,3,137.71],[2024,4,135.30],[2025,1,135.87],[2025,2,136.81],[2025,3,137.09],[2025,4,134.62],[2026,1,135.26],[2026,2,137.16]],
+  ILAT: [[2020,1,115.53],[2020,2,114.33],[2020,3,114.23],[2020,4,114.06],[2021,1,114.87],[2021,2,116.46],[2021,3,117.61],[2021,4,118.97],[2022,1,120.73],[2022,2,122.65],[2022,3,124.53],[2022,4,126.66],[2023,1,128.59],[2023,2,130.64],[2023,3,132.15],[2023,4,133.69],[2024,1,135.13],[2024,2,136.45],[2024,3,137.12],[2024,4,137.29],[2025,1,137.29],[2025,2,137.15],[2025,3,137.07],[2025,4,137.21],[2026,1,137.42],[2026,2,138.01]],
+  ICC: [[2014,1,1648],[2014,2,1621],[2014,3,1627],[2014,4,1625],[2015,1,1632],[2015,2,1614],[2015,3,1608],[2015,4,1629],[2016,1,1615],[2016,2,1622],[2016,3,1643],[2016,4,1645],[2017,1,1650],[2017,2,1664],[2017,3,1670],[2017,4,1667],[2018,1,1671],[2018,2,1699],[2018,3,1733],[2018,4,1703],[2019,1,1728],[2019,2,1746],[2019,3,1746],[2019,4,1769],[2020,1,1770],[2020,2,1753],[2020,3,1765],[2020,4,1795],[2021,1,1822],[2021,2,1821],[2021,3,1886],[2021,4,1886],[2022,1,1948],[2022,2,1966],[2022,3,2037],[2022,4,2052],[2023,1,2077],[2023,2,2123],[2023,3,2106],[2023,4,2162],[2024,1,2227],[2024,2,2205],[2024,3,2143],[2024,4,2108],[2025,1,2146],[2025,2,2086],[2025,3,2056],[2025,4,2058],[2026,1,2084],[2026,2,2103]] };
+const IDXN = { ILC: 'indice des loyers commerciaux (ILC)', ILAT: 'indice des loyers des activités tertiaires (ILAT)', ICC: 'indice du coût de la construction (ICC)' };
+const IDXS = { ILC: '001532540', ILAT: '001617112', ICC: '000008630' };
+const idxGet = (c, y, q) => { const r = (IDX[c] || []).find(x => x[0] === y && x[1] === q); return r ? r[2] : null; };
+const idxPub = (y, q) => q < 4 ? new Date(y, q * 3 + 2, 25) : new Date(y + 1, 2, 25); // parution vers la fin du trimestre qui suit
+const idxF = (c, v) => c === 'ICC' ? String(Math.round(v)) : nf2.format(v);
 const MOIS = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const MC = ['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
-const LAB = { paye: 'Payé', partiel: 'Partiel', attendu: 'Attendu', impaye: 'Impayé', avenir: 'À venir', rien: '—' };
+const LAB = { paye: 'Payé', partiel: 'Partiel', attendu: 'Attendu', impaye: 'Impayé', avenir: 'À venir', rien: '—', avant: 'Non noté' };
 
 /* ---------- Utilitaires ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -235,8 +248,9 @@ const fd = d => d ? `${d.getDate() === 1 ? '1er' : d.getDate()} ${MOIS[d.getMont
 const ymOf = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
 const ymAdd = (ym, n) => ymOf(new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + n, 1));
 const ymLabel = ym => MOIS[+ym.slice(5, 7) - 1] + ' ' + ym.slice(0, 4);
+const deM = x => (/^[aeiouyéèâàôœ]/i.test(x) ? 'd’' : 'de ') + x;   // « de mars », « d’avril »
 const trim = (q, y) => `${q === 1 ? '1er' : q + 'e'} trimestre ${y}`;
-const durLabel = m => ({ 36: '3 ans', 72: '6 ans', 12: '1 an', 9: '9 mois' }[m] || m + ' mois');
+const durLabel = m => ({ 36: '3 ans', 72: '6 ans', 12: '1 an', 9: '9 mois', 24: '2 ans', 108: '9 ans', 120: '10 ans', 144: '12 ans' }[m] || m + ' mois');
 const slug = s => String(s || 'logement').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'logement';
 const sel = v => `[data-k="${CSS.escape(v)}"]`;
 
@@ -261,11 +275,12 @@ const enLettres = v => { const c = Math.round(v * 100), e = Math.floor(c / 100),
 /* ---------- État ---------- */
 const blank = () => ({ v: 1, logements: [], pay: {}, regul: {}, revs: {}, depart: {}, done: {}, dep: [], tmi: '', lastExport: '', maj: '' });
 const uid = () => 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-const newLog = p => ({ id: uid(), nom: '', adresse: '', type: 'vide', dpe: '', zone: 'metro', copro: false, encadre: false,
+const newLog = (p, com) => ({ id: uid(), nature: com ? 'commercial' : 'habitation', nom: '', adresse: '', type: 'vide', dpe: '', zone: 'metro', copro: false, encadre: false,
   bailleurType: p ? p.bailleurType : 'physique', bailleur: p ? p.bailleur : '', bailleurAdr: p ? p.bailleurAdr : '', ville: p ? p.ville : '',
-  locataire: '', contact: '', debut: '', duree: 36, loyer: 0, charges: 0, chargesMode: 'provision', jour: 1, depot: 0,
+  locataire: '', contact: '', debut: '', duree: com ? 108 : 36, loyer: 0, charges: 0, chargesMode: 'provision', jour: 1, depot: 0,
   clause: true, trim: 0, revDate: '', sortie: '', edl: '', depotRendu: '', notes: '', histo: [], anciens: [], exemple: false,
-  chauffage: '', assurLoc: '', chaudDate: '', dpeDate: '', elecDate: '', gazDate: '', pnoEch: '', prix: 0 });
+  chauffage: '', assurLoc: '', chaudDate: '', dpeDate: '', elecDate: '', gazDate: '', pnoEch: '', prix: 0,
+  activite: '', periode: com ? 'trimestre' : 'mois', tva: false, indice: 'ILC', indexation: 'annuelle', idxAn: 0, tfLoc: false });
 const DCAT = {
   tf: { l: 'Taxe foncière', ligne: '227', h: 'Le montant de l’avis de taxe foncière, moins la taxe d’enlèvement des ordures ménagères : celle-ci, vous la récupérez auprès du locataire dans les charges.' },
   assur: { l: 'Assurance du propriétaire', ligne: '223', h: 'Assurance propriétaire non occupant (PNO), garantie loyers impayés.' },
@@ -283,9 +298,14 @@ function norm(o) {
   s.logements = s.logements.filter(l => l && typeof l === 'object' && l.id).map(l => Object.assign(newLog(), l));
   for (const l of s.logements) {
     if (!Array.isArray(l.histo)) l.histo = []; if (!Array.isArray(l.anciens)) l.anciens = [];
-    for (const k of ['loyer', 'charges', 'depot', 'jour', 'duree', 'trim', 'prix']) l[k] = +l[k] || 0;
-    if (!l.jour) l.jour = 1; if (!l.duree) l.duree = 36;
+    for (const k of ['loyer', 'charges', 'depot', 'jour', 'duree', 'trim', 'prix', 'idxAn']) l[k] = +l[k] || 0;
+    l.nature = l.nature === 'commercial' ? 'commercial' : 'habitation';
+    if (!l.jour) l.jour = 1; if (!l.duree) l.duree = l.nature === 'commercial' ? 108 : 36;
+    l.periode = l.nature === 'commercial' && l.periode === 'trimestre' ? 'trimestre' : 'mois';
+    l.tva = !!l.tva; l.tfLoc = !!l.tfLoc; l.indice = IDX[l.indice] ? l.indice : 'ILC'; l.indexation = l.indexation === 'triennale' ? 'triennale' : 'annuelle';
+    l.activite = typeof l.activite === 'string' ? l.activite : '';
     for (const k of ['chauffage', 'assurLoc', 'chaudDate', 'dpeDate', 'elecDate', 'gazDate', 'pnoEch']) l[k] = typeof l[k] === 'string' ? l[k] : '';
+    l.suivi = typeof l.suivi === 'string' && /^\d{4}-\d{2}$/.test(l.suivi) ? l.suivi : '';
   }
   s.dep = s.dep.filter(d => d && typeof d === 'object' && d.id && pd(d.date)).map(d => ({ id: String(d.id), log: String(d.log || ''), date: d.date, cat: DCAT[d.cat] ? d.cat : 'autre', label: String(d.label || ''), m: r2(d.m) }));
   return s;
@@ -311,20 +331,41 @@ function changeTerms(l, depuis, loyer, charges, motif) {
 }
 function periods(l) { const P = (l.anciens || []).map(p => ({ a: pd(p.debut), b: pd(p.sortie), loc: p.locataire }));
   P.push({ a: pd(l.debut), b: pd(l.sortie), loc: l.locataire }); return P.filter(p => p.a); }
-function occ(l, ym) {
-  const y = +ym.slice(0, 4), m = +ym.slice(5, 7), A = new Date(y, m - 1, 1), B = new Date(y, m, 0), nd = B.getDate();
+// Part d'une période (du jour A au jour B) pendant laquelle le bien est loué.
+function occR(l, A, B) {
   let n = 0, a = null, b = null, loc = '';
   for (const p of periods(l)) { const s = p.a > A ? p.a : A, e = p.b && p.b < B ? p.b : B; if (e < s) continue;
-    n += e.getDate() - s.getDate() + 1; if (!a || s < a) a = s; if (!b || e > b) b = e; loc = p.loc; }
-  return { f: Math.min(n / nd, 1), a, b, loc };
+    n += days(s, e) + 1; if (!a || s < a) a = s; if (!b || e > b) b = e; loc = p.loc; }
+  return { f: Math.min(n / (days(A, B) + 1), 1), a, b, loc };
+}
+function occ(l, ym) { const y = +ym.slice(0, 4), m = +ym.slice(5, 7); return occR(l, new Date(y, m - 1, 1), new Date(y, m, 0)); }
+/* Locaux commerciaux : loyer au mois ou au trimestre (trimestres civils), avec ou sans TVA */
+const isCom = l => !!l && l.nature === 'commercial';
+const TVA = 0.2;
+const parTrim = l => isCom(l) && l.periode === 'trimestre';
+const perLab = l => parTrim(l) ? 'trimestre' : 'mois';
+const bien = l => isCom(l) ? 'local' : 'logement';
+const ymQ = (y, m) => `${y}-${String(m).padStart(2, '0')}`;
+// L'échéance d'un trimestre tombe le premier mois loué du trimestre ; elle couvre la partie louée du trimestre.
+function dueOcc(l, ym) {
+  if (!parTrim(l)) return occ(l, ym);
+  const y = +ym.slice(0, 4), m = +ym.slice(5, 7), q0 = m - (m - 1) % 3, none = { f: 0, a: null, b: null, loc: '' };
+  for (let k = q0; k < m; k++) if (occ(l, ymQ(y, k)).f > 0) return none;
+  if (!occ(l, ym).f) return none;
+  return occR(l, new Date(y, q0 - 1, 1), new Date(y, q0 + 2, 0));
 }
 function dueDate(l, ym) { const y = +ym.slice(0, 4), m = +ym.slice(5, 7), last = new Date(y, m, 0).getDate();
   let d = new Date(y, m - 1, Math.min(+l.jour || 1, last)); const o = occ(l, ym); if (o.a && o.a > d) d = o.a; return d; }
-function calcDue(l, ym) { const o = occ(l, ym); if (!o.f) return 0; const t = termsAt(l, dueDate(l, ym)); return r2((t.loyer + t.charges) * o.f); }
+function dueSplit(l, ym) {
+  const o = dueOcc(l, ym); if (!o.f) return null; const t = termsAt(l, dueDate(l, ym)), lo = r2(t.loyer * o.f), ch = r2(t.charges * o.f), tv = isCom(l) && l.tva ? r2((lo + ch) * TVA) : 0;
+  return { o, lo, ch, tv, tot: isCom(l) ? r2(lo + ch + tv) : r2((t.loyer + t.charges) * o.f) };
+}
+function calcDue(l, ym) { const d = dueSplit(l, ym); return d ? d.tot : 0; }
 function etat(l, ym) {
-  const k = l.id + '|' + ym, p = S.pay[k] || {}, o = occ(l, ym), over = p.du != null && p.du !== '';
+  const k = l.id + '|' + ym, p = S.pay[k] || {}, o = dueOcc(l, ym), over = p.du != null && p.du !== '';
   const du = over ? +p.du : calcDue(l, ym), r = +p.recu || 0, ech = dueDate(l, ym), t = today();
   let s; if (du <= 0) s = r > 0 ? 'paye' : 'rien'; else if (r >= du - 0.005) s = 'paye'; else if (r > 0) s = 'partiel';
+  else if (l.suivi && ym < l.suivi && !over) s = 'avant';   // avant l'ajout de la fiche : rien n'a été noté, on ne compte pas d'impayé
   else s = t < ech ? 'avenir' : days(ech, t) <= 10 ? 'attendu' : 'impaye';
   return { du, r, s, ech, date: p.date || '', f: o.f, loc: o.loc, a: o.a, b: o.b, over };
 }
@@ -339,6 +380,7 @@ function impayes() {
 }
 function revInfo(l, t = today()) {
   const deb = pd(l.debut); if (!deb || !l.clause) return null;
+  if (isCom(l)) return revCom(l, deb, t);
   const base = pd(l.revDate) || deb; let k = deb.getFullYear() - base.getFullYear() - 1;
   while (addM(base, 12 * k) <= deb) k++;
   let A = addM(base, 12 * k), prev = null; while (A <= t) { prev = A; k++; A = addM(base, 12 * k); }
@@ -348,6 +390,35 @@ function revInfo(l, t = today()) {
   if (q) { y = date.getFullYear(); while (irlPub(y, q) > date) y--; if (l.zone === 'metro') { nv = irlGet(y, q); av = irlGet(y - 1, q); } }
   return { date, late, limit, q, y, nv, av, gel: l.dpe === 'F' || l.dpe === 'G', done: done.includes(iso(date)) };
 }
+// Indexation annuelle (clause d'échelle mobile, elle joue d'elle-même) ou révision triennale (art. L145-38, sur demande).
+function revCom(l, deb, t) {
+  const done = S.revs[l.id] || [], q = +l.trim || 0, c = l.indice, tri = l.indexation === 'triennale';
+  const pubY = d => { let y = d.getFullYear(); while (idxPub(y, q) > d) y--; return y; };
+  let date, late = false, eff, y = null, y0 = null;
+  if (tri) {
+    // Tous les trois ans à compter de l'entrée en jouissance, puis du jour où le loyer révisé s'applique.
+    const last = [...l.histo].reverse().find(h => /^r[ée]vision|^indexation/.test(h.motif || '') && h.depuis > l.debut), base = last ? pd(last.depuis) : deb;
+    date = addM(base, 36); late = date <= t; eff = late ? t : date;
+    if (q) { y = pubY(eff); y0 = !last && l.idxAn ? l.idxAn : pubY(base); }
+  } else {
+    const b0 = pd(l.revDate) || deb; let k = deb.getFullYear() - b0.getFullYear() - 1;
+    while (addM(b0, 12 * k) <= deb) k++;
+    const k1 = k; let A = addM(b0, 12 * k), prev = null; while (A <= t) { prev = A; k++; A = addM(b0, 12 * k); }
+    date = A; if (prev && !done.includes(iso(prev))) { late = true; date = prev; k--; }
+    eff = date;
+    if (q) { y = l.idxAn ? l.idxAn + (k - k1 + 1) : pubY(date); y0 = y - 1; }
+  }
+  const nv = q ? idxGet(c, y, q) : null, av = q ? idxGet(c, y0, q) : null;
+  return { com: true, tri, c, date, late, limit: null, eff, q, y, y0, nv, av, gel: false, done: done.includes(iso(date)) };
+}
+// Dates d'un bail commercial : périodes de trois ans, fin du bail, bail dérogatoire (3 ans au plus).
+function comInfo(l, t = today()) {
+  const deb = pd(l.debut); if (!deb) return null; const dur = +l.duree || 108, fin = addD(addM(deb, dur), -1);
+  if (dur <= 36) return { derog: true, deb, fin, dur };
+  const tris = []; for (let k = 1; addM(deb, 36 * k) <= addD(fin, 1); k++) tris.push(addM(deb, 36 * k));
+  const nt = tris.find(d => addD(d, -1) >= t), tri = nt ? addD(nt, -1) : null;
+  return { derog: false, deb, fin, dur, tris, tri, triLim: tri && addD(addM(addD(tri, 1), -6), -1), limite: addD(addM(addD(fin, 1), -6), -1), prolong: t > fin, douze: addM(deb, 144) };
+}
 function bailInfo(l, t = today()) {
   const deb = pd(l.debut); if (!deb) return null; const dur = +l.duree || 36, pre = l.type === 'meuble' ? 3 : 6;
   if (dur === 9) return { fin: addD(addM(deb, 9), -1), limite: null, last: true, dur };
@@ -356,9 +427,9 @@ function bailInfo(l, t = today()) {
 }
 const recondLabel = dur => dur === 12 ? 'un an' : dur === 72 ? 'six ans' : 'trois ans';
 function monthsOcc(l, y) { let n = 0; for (let m = 1; m <= 12; m++) n += occ(l, `${y}-${String(m).padStart(2, '0')}`).f; return n; }
-function provAppelees(l, y) { let n = 0; for (let m = 1; m <= 12; m++) { const ym = `${y}-${String(m).padStart(2, '0')}`, o = occ(l, ym); if (o.f) n += termsAt(l, dueDate(l, ym)).charges * o.f; } return r2(n); }
+function provAppelees(l, y) { let n = 0; for (let m = 1; m <= 12; m++) { const ym = `${y}-${String(m).padStart(2, '0')}`, o = dueOcc(l, ym); if (o.f) n += termsAt(l, dueDate(l, ym)).charges * o.f; } return r2(n); }
 function occRange(l, y) { let a = null, b = null; for (let m = 1; m <= 12; m++) { const o = occ(l, `${y}-${String(m).padStart(2, '0')}`); if (!o.f) continue; if (!a) a = o.a; b = o.b; } return { a, b }; }
-const depLimit = l => addM(pd(l.sortie), l.edl === 'non' ? 2 : 1);
+const depLimit = l => addM(pd(l.sortie), isCom(l) ? 3 : l.edl === 'non' ? 2 : 1);
 /* Entretien et diagnostics */
 function dpeFin(s) { const d = pd(s); if (!d) return null;  // DPE : 10 ans ; ceux de 2013-2017 ont pris fin le 31/12/2022, ceux du 1/1/2018 au 30/6/2021 le 31/12/2024
   if (s >= '2013-01-01' && s <= '2017-12-31') return new Date(2022, 11, 31);
@@ -374,7 +445,7 @@ function diagIssues(l, until) {
 }
 const ademeOk = l => (l.chauffage === 'elec' || l.chauffage === 'pac') && l.dpeDate >= '2021-07-01' && l.dpeDate <= '2025-12-31' && 'DEFG'.includes(l.dpe || 'x');
 function nextAnniv(s, t = today()) { let d = pd(s); if (!d) return null; let k = 0; while (addM(d, 12 * k) < t) k++; return addM(d, 12 * k); }
-function penalite(l, ref) { const lim = depLimit(l); if (!(ref > lim)) return { k: 0, p: 0 };
+function penalite(l, ref) { const lim = depLimit(l); if (isCom(l) || !(ref > lim)) return { k: 0, p: 0 };
   let k = 0; while (addM(lim, k) < ref) k++; return { k, p: r2(k * 0.1 * termsAt(l, pd(l.sortie)).loyer) }; }
 
 /* ---------- Exemple fictif ---------- */
@@ -492,9 +563,10 @@ function render() {
   $$('[data-rev]').forEach(revCalc); chCalc(); depCalc(); ui.flash = null;
   if (ui.revFocus) { const c = $(`[data-rev="${CSS.escape(ui.revFocus)}"]`); if (c) c.scrollIntoView(); ui.revFocus = null; }
   if (ui.pick) { ui.pick = false; const i = $('#bailF'); if (i) try { i.click(); } catch (e) {} }
+  if (ui.rePdf) { const f = ui.rePdf; ui.rePdf = null; if ($('#logForm')) bailFile(f); }
 }
 const exBanner = () => S.logements.some(l => l.exemple) ? `<div class="banner"><p><b>Exemple.</b> Les logements marqués « Exemple » sont fictifs : ils montrent l’outil en cours d’utilisation.</p><button class="btn" data-act="clearex">Supprimer l’exemple et commencer</button></div>` : '';
-const emptyCard = () => `<section class="card"><h2>Commencez par un logement</h2><p>Indiquez son adresse, son locataire et son loyer. Le reste se calcule ensuite : loyers du mois, quittances, révision, échéances.</p><div class="btns"><button class="btn" data-act="add">Ajouter un logement</button><button class="btn line" data-act="addpdf">Ajouter avec le bail (PDF)</button>${S.logements.length ? '' : '<button class="btn line" data-act="demo">Voir un exemple</button>'}</div></section>`;
+const emptyCard = () => `<section class="card"><h2>Commencez par un logement</h2><p>Indiquez son adresse, son locataire et son loyer. Le reste se calcule ensuite : loyers du mois, quittances, révision, échéances.</p><div class="btns"><button class="btn" data-act="add">Ajouter un logement</button><button class="btn line" data-act="addpdf">Ajouter avec le bail (PDF)</button><button class="btn line" data-act="addcom">Ajouter un local commercial</button>${S.logements.length ? '' : '<button class="btn line" data-act="demo">Voir un exemple</button>'}</div></section>`;
 const exChip = l => l.exemple ? '<span class="chip">Exemple</span>' : '';
 const stampHTML = (e, k) => `<span class="stamp s-${e.s}${ui.flash && ui.flash === k ? ' new' : ''}">${LAB[e.s]}</span>`;
 function actHTML(l, ym, e) {
@@ -510,7 +582,9 @@ function echeances() {
   const t = today(), out = [];
   for (const l of S.logements) {
     const actif = !!l.debut && (!l.sortie || pd(l.sortie) >= t);
-    if (actif) { const r = revInfo(l);
+    const com = isCom(l);
+    if (actif && com) comEch(l, t, out);
+    if (actif && !com) { const r = revInfo(l);
       if (r && !r.gel && !r.done) {
         if (r.late) out.push({ d: r.limit, lvl: 'urgent', l, t: 'Révision du loyer à demander', x: `La date de révision (${fd(r.date)}) est passée. Vous pouvez encore la demander jusqu’au ${fd(r.limit)} : elle comptera à partir de votre demande, sans rattrapage.`, go: 'revision' });
         else if (days(t, r.date) <= 90) {
@@ -518,34 +592,43 @@ function echeances() {
           if (r.q && r.nv && r.av) { const lo = termsAt(l, addD(r.date, -1)).loyer; x = `Avec l’indice du ${trim(r.q, r.y)}, le loyer hors charges passerait de ${eur(lo)} à ${eur(r2(lo * r.nv / r.av))}. Envoyez la lettre avant cette date.`; }
           else if (r.q) x = `L’indice à utiliser (${trim(r.q, r.y)}) paraîtra vers le ${fd(irlPub(r.y, r.q))}.`;
           out.push({ d: r.date, lvl: 'bientot', l, t: 'Révision du loyer possible', x, go: 'revision' }); } } }
-    if (l.dpe === 'G') out.push({ d: null, lvl: 'urgent', l, t: 'Logement classé G', x: 'Interdit à la location pour un nouveau bail depuis le 1er janvier 2025, et loyer gelé. Faites le point sur votre situation avec l’ADIL (gratuit).', go: 'memo' });
+    if (com) {} else if (l.dpe === 'G') out.push({ d: null, lvl: 'urgent', l, t: 'Logement classé G', x: 'Interdit à la location pour un nouveau bail depuis le 1er janvier 2025, et loyer gelé. Faites le point sur votre situation avec l’ADIL (gratuit).', go: 'memo' });
     else if (l.dpe === 'F' && actif) out.push({ d: null, lvl: 'info', l, t: 'Logement classé F', x: 'Loyer gelé : pas de révision ni de hausse. Plus de nouveau bail possible à partir du 1er janvier 2028.', go: 'memo' });
     else if (!l.dpe) out.push({ d: null, lvl: 'info', l, t: 'Classe énergie (DPE) à renseigner', x: 'Elle figure sur le diagnostic de performance énergétique. Elle décide si le loyer peut être révisé.', go: 'logements' });
-    if (actif) { const b = bailInfo(l);
+    if (actif && !com) { const b = bailInfo(l);
       if (b && b.limite && b.limite >= t && days(t, b.limite) <= 120) out.push({ d: b.limite, lvl: 'info', l, t: 'Dernier jour pour donner congé', x: `La période du bail se termine le ${fd(b.fin)}. Pour vendre, reprendre le logement ou pour un motif sérieux, le locataire doit recevoir votre congé au plus tard ce jour-là. Sinon, le bail se poursuit pour ${recondLabel(b.dur)}.`, go: 'memo' });
       if (b && b.last && b.fin >= t && days(t, b.fin) <= 90) out.push({ d: b.fin, lvl: 'info', l, t: 'Fin du bail étudiant', x: 'Le bail de 9 mois prend fin sans reconduction.', go: 'depart' }); }
     if (l.chargesMode === 'provision') for (const y of [t.getFullYear() - 2, t.getFullYear() - 1]) {
       if (monthsOcc(l, y) <= 0) continue; const R = S.regul[l.id + '|' + y]; if (R && R.envoye) continue;
+      if (l.suivi && +l.suivi.slice(0, 4) > y + 1) continue;   // fiche ajoutée après coup : l'outil ne sait pas si ces charges ont été régularisées
+      if (com) { const lim = new Date(y + 1, 8, 30);
+        if (y === t.getFullYear() - 2) out.push({ d: null, lvl: 'urgent', l, t: `Charges de ${y} non régularisées`, x: 'Sans régularisation, le locataire peut obtenir le remboursement des provisions versées (un simple retard ne suffit pas si vous justifiez les charges). Envoyez au plus vite l’état récapitulatif des charges.', go: 'charges', y });
+        else out.push({ d: lim, lvl: t > lim ? 'urgent' : days(t, lim) <= 60 ? 'bientot' : 'info', l, t: `État récapitulatif des charges de ${y}`, x: `À envoyer au locataire au plus tard le 30 septembre ${y + 1}${l.copro ? ', ou dans les trois mois qui suivent la reddition des charges de copropriété' : ''}, avec la régularisation des provisions. Le locataire peut demander les justificatifs.`, go: 'charges', y });
+        continue; }
       if (y === t.getFullYear() - 2) out.push({ d: null, lvl: 'urgent', l, t: `Charges de ${y} non régularisées`, x: `Faites-la vite : comme elle n’a pas eu lieu avant la fin de ${y + 1}, le locataire peut demander à payer un éventuel rappel en 12 mensualités. Après trois ans, plus rien ne peut être réclamé.`, go: 'charges', y });
       else out.push({ d: null, lvl: 'info', l, t: `Régularisation des charges de ${y}`, x: 'À faire dès que vous avez les dépenses de l’année (relevé de charges du syndic, factures).', go: 'charges', y }); }
-    if (l.sortie && !l.depotRendu && l.depot > 0) { const lim = depLimit(l), late = t > lim, pen = penalite(l, t);
+    if (com && l.sortie && !l.depotRendu && l.depot > 0) { const lim = depLimit(l), late = t > lim;
+      out.push({ d: lim, lvl: late || days(t, lim) <= 14 ? 'urgent' : 'bientot', l, t: late ? 'Dépôt de garantie en retard' : 'Rendre le dépôt de garantie',
+        x: late ? `Le délai de trois mois a pris fin le ${fd(lim)} : rendez le dépôt au plus vite, déduction faite des sommes dues et justifiées.` : 'À rendre au plus tard ce jour-là, trois mois après la remise des clés, déduction faite des sommes dues et justifiées (baux conclus ou renouvelés depuis le 28 mai 2026 ; pour un bail plus ancien, suivez ce qu’il prévoit).', go: 'depart' }); }
+    else if (l.sortie && !l.depotRendu && l.depot > 0) { const lim = depLimit(l), late = t > lim, pen = penalite(l, t);
       out.push({ d: lim, lvl: late || days(t, lim) <= 14 ? 'urgent' : 'bientot', l, t: late ? 'Dépôt de garantie en retard' : 'Rendre le dépôt de garantie',
         x: late ? `Le délai a pris fin le ${fd(lim)} : la somme due est majorée de 10 % du loyer hors charges par mois de retard commencé (${eur(pen.p)} à ce jour), sauf si le locataire ne vous a pas donné sa nouvelle adresse.` : `À rendre au plus tard ce jour-là, ${l.edl === 'non' ? 'deux mois' : 'un mois'} après la remise des clés${l.edl ? '' : ' (deux mois si l’état des lieux de sortie montre des dégradations)'}.`, go: 'depart' }); }
-    const ch = new Set(); for (const p of periods(l)) { ch.add(p.a.getFullYear()); if (p.b && p.b <= t) ch.add(p.b.getFullYear()); }
+    const ch = new Set(); if (!com) for (const p of periods(l)) { ch.add(p.a.getFullYear()); if (p.b && p.b <= t) ch.add(p.b.getFullYear()); }
     for (const y of ch) { const lim = new Date(y + 1, 5, 30), key = `decl|${l.id}|${y}`; if (t > lim || y < t.getFullYear() - 1 || S.done[key]) continue;
       out.push({ d: lim, lvl: days(t, lim) <= 60 ? 'bientot' : 'info', l, t: 'Déclarer le changement d’occupant aux impôts', x: `Sur impots.gouv.fr, espace particulier, rubrique « Biens immobiliers », au plus tard le 30 juin ${y + 1}. Une amende de 150 € est prévue en cas d’oubli.`, key }); }
     if (actif && l.locataire) { const base = pd(l.assurLoc), due = base && addM(base, 12);
-      if (!base) out.push({ d: null, lvl: 'info', l, t: 'Attestation d’assurance du locataire', x: 'Le locataire doit être assuré et vous en donner la preuve chaque année, si vous la demandez. Notez la date de la dernière attestation reçue : l’outil vous rappellera de la redemander.', act: 'maint', kind: 'assur' });
-      else if (days(t, due) <= 30) out.push({ d: due, lvl: due < t ? 'urgent' : 'bientot', l, t: 'Redemander l’attestation d’assurance', x: `La dernière reçue date du ${fd(base)}. Demandez la nouvelle au locataire : il doit la fournir chaque année, à votre demande.`, act: 'maint', kind: 'assur' }); }
-    if (actif && l.chauffage === 'chaudiere') { const base = pd(l.chaudDate), due = base && addM(base, 12);
+      if (!base) out.push({ d: null, lvl: 'info', l, t: 'Attestation d’assurance du locataire', x: com ? 'Le bail commercial oblige en général le locataire à assurer le local et à en justifier chaque année. Notez la date de la dernière attestation reçue : l’outil vous rappellera de la redemander.' : 'Le locataire doit être assuré et vous en donner la preuve chaque année, si vous la demandez. Notez la date de la dernière attestation reçue : l’outil vous rappellera de la redemander.', act: 'maint', kind: 'assur' });
+      else if (days(t, due) <= 30) out.push({ d: due, lvl: due < t ? 'urgent' : 'bientot', l, t: 'Redemander l’attestation d’assurance', x: `La dernière reçue date du ${fd(base)}. Demandez la nouvelle au locataire : ${com ? 'le bail prévoit en général qu’il la fournisse chaque année' : 'il doit la fournir chaque année, à votre demande'}.`, act: 'maint', kind: 'assur' }); }
+    if (actif && !com && l.chauffage === 'chaudiere') { const base = pd(l.chaudDate), due = base && addM(base, 12);
       if (!base) out.push({ d: null, lvl: 'info', l, t: 'Entretien annuel de la chaudière', x: 'Il est obligatoire chaque année, à la charge du locataire sauf clause contraire du bail. Notez la date de la dernière attestation d’entretien.', act: 'maint', kind: 'chaud' });
       else if (days(t, due) <= 30) out.push({ d: due, lvl: due < t ? 'urgent' : 'bientot', l, t: 'Entretien de la chaudière', x: `Le dernier entretien date du ${fd(base)}. Demandez au locataire l’attestation du nouvel entretien annuel.`, act: 'maint', kind: 'chaud' }); }
     if (l.pnoEch) { const n = nextAnniv(l.pnoEch), key = `pno|${l.id}|${iso(n)}`;
       if (days(t, n) <= 30 && !S.done[key]) out.push({ d: n, lvl: 'info', l, t: 'Échéance de l’assurance propriétaire', x: 'Votre assurance propriétaire non occupant (PNO) se renouvelle ce jour-là. Vérifiez qu’elle couvre bien ce logement et comparez son prix. En copropriété, cette assurance est obligatoire.', key }); }
-    if (relouer(l)) { const iss = diagIssues(l, addM(t, 3));
+    if (!com && relouer(l)) { const iss = diagIssues(l, addM(t, 3));
       if (iss.length) out.push({ d: null, lvl: iss.some(x => x.exp) ? 'urgent' : 'bientot', l, t: 'Diagnostics à refaire avant de relouer', x: `${iss.map(x => x.txt).join(' ; ')}. Il faut aussi un état des risques de moins de 6 mois, que vous pouvez faire vous-même gratuitement sur georisques.gouv.fr. Ces documents sont joints au nouveau bail.`, go: 'logements' }); }
-    if (ademeOk(l) && !S.done[`ademe|${l.id}|2026`]) out.push({ d: null, lvl: 'info', l, t: 'Classe énergie à mettre à jour gratuitement', x: `Depuis le 1er janvier 2026, le DPE compte l’électricité de façon plus favorable. Avec le numéro du DPE (en haut à droite du rapport), téléchargez gratuitement l’attestation de nouvelle étiquette sur l’Observatoire DPE de l’ADEME, sans nouvelle visite.${'FG'.includes(l.dpe) ? ' Si le logement sort de la classe F ou G, son loyer n’est plus gelé.' : ''} Une nouvelle baisse du coefficient est prévue au 1er janvier 2027 : refaites la démarche après cette date. Puis corrigez la classe dans la fiche.`, go: 'logements', key: `ademe|${l.id}|2026` });
-    if (actif && l.depot > l.loyer * (l.type === 'meuble' ? 2 : 1) + 0.01) out.push({ d: null, lvl: 'info', l, t: 'Dépôt de garantie au-dessus du maximum', x: `Pour un logement ${l.type === 'meuble' ? 'meublé : 2 mois' : 'vide : 1 mois'} de loyer hors charges au plus, soit ${eur(l.loyer * (l.type === 'meuble' ? 2 : 1))}.`, go: 'logements' });
+    if (!com && ademeOk(l) && !S.done[`ademe|${l.id}|2026`]) out.push({ d: null, lvl: 'info', l, t: 'Classe énergie à mettre à jour gratuitement', x: `Depuis le 1er janvier 2026, le DPE compte l’électricité de façon plus favorable. Avec le numéro du DPE (en haut à droite du rapport), téléchargez gratuitement l’attestation de nouvelle étiquette sur l’Observatoire DPE de l’ADEME, sans nouvelle visite.${'FG'.includes(l.dpe) ? ' Si le logement sort de la classe F ou G, son loyer n’est plus gelé.' : ''} Une nouvelle baisse du coefficient est prévue au 1er janvier 2027 : refaites la démarche après cette date. Puis corrigez la classe dans la fiche.`, go: 'logements', key: `ademe|${l.id}|2026` });
+    if (actif && com && l.debut >= '2026-05-28' && l.depot > l.loyer * (parTrim(l) ? 1 : 3) + 0.01) out.push({ d: null, lvl: 'info', l, t: 'Dépôt de garantie au-dessus du maximum', x: `Pour un bail commercial conclu ou renouvelé depuis le 28 mai 2026, les sommes versées en garantie ne peuvent pas dépasser un trimestre de loyer, soit ${eur(l.loyer * (parTrim(l) ? 1 : 3))}.`, go: 'logements' });
+    if (actif && !com && l.depot > l.loyer * (l.type === 'meuble' ? 2 : 1) + 0.01) out.push({ d: null, lvl: 'info', l, t: 'Dépôt de garantie au-dessus du maximum', x: `Pour un logement ${l.type === 'meuble' ? 'meublé : 2 mois' : 'vide : 1 mois'} de loyer hors charges au plus, soit ${eur(l.loyer * (l.type === 'meuble' ? 2 : 1))}.`, go: 'logements' });
   }
   { const py = t.getFullYear() - 1, key = `ir|${py}`;
     if (t.getMonth() >= 3 && t.getMonth() <= 5 && !S.done[key] && S.logements.some(l => monthsOcc(l, py) > 0))
@@ -554,6 +637,30 @@ function echeances() {
     if (!le || days(le, t) > 30) out.push({ d: null, lvl: 'info', l: null, t: 'Faire une sauvegarde', x: le ? `Dernière sauvegarde le ${fd(le)}.` : 'Un fichier de sauvegarde protège vos données si le navigateur ou l’ordinateur est effacé.', go: 'sauvegarde' }); }
   const rank = o => o.d ? 1 : o.lvl === 'urgent' ? 0 : 2;
   return out.sort((a, b) => rank(a) - rank(b) || (a.d && b.d ? a.d - b.d : 0));
+}
+// Rappels propres aux locaux commerciaux (Code de commerce, articles L145-1 et suivants)
+function comEch(l, t, out) {
+  const r = revInfo(l), c = comInfo(l), per = perLab(l);
+  if (r && !r.done) {
+    if (r.late && r.tri) out.push({ d: null, lvl: 'info', l, t: 'Révision triennale du loyer possible', x: `Depuis le ${fd(r.date)}, vous pouvez demander la révision du loyer selon l’${r.c}. Elle s’applique à partir de la réception de votre demande, sans rattrapage.`, go: 'revision' });
+    else if (r.late) out.push({ d: null, lvl: 'urgent', l, t: 'Indexation du loyer à appliquer', x: `L’indexation prévue par le bail au ${fd(r.date)} joue d’elle-même : le nouveau loyer est dû depuis cette date. Calculez-le et prévenez le locataire. Les sommes non réclamées se perdent au bout de cinq ans.`, go: 'revision' });
+    else if (days(t, r.date) <= 90) {
+      let x = `Indiquez dans la fiche l’indice (ILC, ILAT ou ICC) et son trimestre, tels qu’écrits dans le bail.`;
+      if (r.q && r.nv && r.av) { const lo = termsAt(l, addD(r.date, -1)).loyer, nw = r2(lo * r.nv / r.av); x = `Avec l’${r.c} du ${trim(r.q, r.y)}, le loyer hors charges passerait de ${eur(lo)} à ${eur(nw)} par ${per}${nw < lo ? ' : l’indice a baissé, le loyer baisse aussi' : ''}.`; }
+      else if (r.q) x = `L’indice à utiliser (${r.c} du ${trim(r.q, r.y)}) paraîtra vers la fin de ${MOIS[idxPub(r.y, r.q).getMonth()]} ${idxPub(r.y, r.q).getFullYear()}.`;
+      out.push({ d: r.date, lvl: 'bientot', l, t: r.tri ? 'Révision triennale possible' : 'Indexation du loyer', x, go: 'revision' }); } }
+  if (!c || l.sortie) return;
+  if (c.derog) {
+    const end1 = addM(c.fin, 1), key = `derog|${l.id}|${iso(c.fin)}`;
+    if (t <= c.fin && days(t, c.fin) <= 90) out.push({ d: c.fin, lvl: days(t, c.fin) <= 45 ? 'urgent' : 'bientot', l, t: 'Fin du bail dérogatoire', x: 'Si le locataire reste dans les lieux plus d’un mois après cette date sans que vous vous y opposiez, un bail commercial de neuf ans s’applique automatiquement. Décidez avant : départ du locataire à la date prévue, ou nouveau bail. Un bail dérogatoire ne peut pas dépasser trois ans en tout.', go: 'memo' });
+    else if (t > c.fin && !S.done[key]) out.push({ d: null, lvl: t > end1 ? 'urgent' : 'bientot', l, t: 'Bail dérogatoire terminé', x: `Il a pris fin le ${fd(c.fin)}. ${t > end1 ? 'Si le locataire est resté dans les lieux plus d’un mois après sans opposition de votre part, il a désormais un bail commercial de neuf ans : faites le point avec un avocat ou un notaire, puis mettez la fiche à jour.' : `Si le locataire est encore dans les lieux, opposez-vous à son maintien avant le ${fd(end1)}, sinon un bail commercial de neuf ans s’appliquera. Notez son départ dans l’onglet Départ.`}`, go: 'memo', key });
+    return; }
+  if (!c.prolong && t <= c.limite && days(t, c.limite) <= 240) out.push({ d: c.limite, lvl: days(t, c.limite) <= 60 ? 'bientot' : 'info', l, t: 'Fin du bail : dernier jour pour donner congé', x: `Le bail se termine le ${fd(c.fin)}. Pour proposer son renouvellement à un nouveau loyer, ou pour le refuser, votre congé doit être délivré par commissaire de justice au plus tard ce jour-là. Sans congé ni demande de renouvellement du locataire, le bail continue par tacite prolongation. Un refus de renouvellement oblige en principe à verser une indemnité d’éviction : faites-vous conseiller.`, go: 'memo' });
+  if (c.prolong && t < c.douze && days(t, c.douze) <= 180 && !S.done[`douze|${l.id}`]) out.push({ d: c.douze, lvl: 'info', l, t: 'Le bail va dépasser douze ans', x: `Il est en tacite prolongation depuis le ${fd(addD(c.fin, 1))}. Au-delà de douze ans, le loyer du bail renouvelé n’est plus plafonné : il peut être fixé à la valeur locative. Faites-vous conseiller avant de donner congé ou de répondre à une demande de renouvellement.`, go: 'memo', key: `douze|${l.id}` });
+  if (l.debut >= '2014-11-05') for (const E of c.tris) { const lim = addM(E, 2), key = `trav|${l.id}|${iso(E)}`;
+    if (t >= addD(E, -30) && t <= lim && !S.done[key]) out.push({ d: lim, lvl: days(t, lim) <= 30 ? 'bientot' : 'info', l, t: 'Informer le locataire des travaux', x: `Échéance de trois ans du bail le ${fd(addD(E, -1))}. Dans les deux mois qui suivent, envoyez au locataire l’état prévisionnel des travaux des trois prochaines années, avec leur budget, et le récapitulatif des travaux faits pendant les trois dernières (article R145-37 du Code de commerce).`, key }); }
+  if (l.tfLoc && t.getMonth() >= 8) { const key = `tf|${l.id}|${t.getFullYear()}`;
+    if (!S.done[key]) out.push({ d: null, lvl: 'info', l, t: `Taxe foncière ${t.getFullYear()} à demander au locataire`, x: 'Le bail la met à la charge du locataire. Dès réception de l’avis de taxe foncière, envoyez-lui la demande de remboursement avec une copie de l’avis, sauf si elle est déjà comprise dans les provisions pour charges. La taxe d’enlèvement des ordures ménagères n’est remboursable que si le bail le prévoit expressément.', key }); }
 }
 const GOLAB = { revision: 'Calculer la révision', charges: 'Faire la régularisation', depart: 'Voir le départ', logements: 'Compléter la fiche', memo: 'Lire la règle', sauvegarde: 'Sauvegarder', impots: 'Préparer la déclaration' };
 function todoLi(o) {
@@ -566,7 +673,7 @@ function vAccueil() {
   const ym = ymOf(today()), rows = S.logements.map(l => ({ l, e: etat(l, ym) })).filter(x => x.e.du > 0 || x.e.r > 0);
   const du = sum(rows, x => x.e.du), rc = sum(rows, x => Math.min(x.e.r, x.e.du)), pct = du ? Math.round(rc / du * 100) : 0;
   const ech = echeances(), imp = impayes();
-  let h = exBanner() + `<div class="cols"><div><section class="card" aria-labelledby="hM"><div class="lhead"><h2 id="hM">Loyers de ${ymLabel(ym)}</h2><a class="btn line" href="#loyers">Tous les loyers</a></div>`;
+  let h = exBanner() + `<div class="cols"><div><section class="card" aria-labelledby="hM"><div class="lhead"><h2 id="hM">Loyers ${deM(ymLabel(ym))}</h2><a class="btn line" href="#loyers">Tous les loyers</a></div>`;
   if (!rows.length) h += '<p>Aucun loyer attendu ce mois-ci.</p>';
   else h += `<p class="big">${eurS(rc)} <span class="of">reçus sur ${eurS(du)}</span></p><div class="bar" role="img" aria-label="${pct} % reçus"><i style="width:${pct}%"></i></div><ul class="rows">${rows.map(({ l, e }) => { const k = l.id + '|' + ym;
     return `<li class="row" data-row="${esc(k)}"><div class="who"><b>${esc(l.nom)}${exChip(l)}</b><span>${esc(e.loc || 'Sans locataire')} · ${eur(e.du)}${e.s === 'partiel' ? ` · reçu ${eur(e.r)}` : e.s === 'paye' && e.date ? ` · reçu le ${fd(pd(e.date))}` : ` · le ${e.ech.getDate() === 1 ? '1er' : e.ech.getDate()}`}</span></div><div>${stampHTML(e, k)}</div><div class="act">${actHTML(l, ym, e)}</div></li>`; }).join('')}</ul>`;
@@ -579,10 +686,42 @@ function vAccueil() {
 
 /* ---------- Logements ---------- */
 function vLogements() {
-  if (ui.edit) { const l = ui.edit === 'new' ? null : S.logements.find(x => x.id === ui.edit); if (l || ui.edit === 'new') return logForm(l); ui.edit = null; }
+  if (ui.edit) { const nw = ui.edit === 'new' || ui.edit === 'newcom', l = nw ? null : S.logements.find(x => x.id === ui.edit); if (l || nw) return l && isCom(l) || ui.edit === 'newcom' ? comForm(l) : logForm(l); ui.edit = null; }
   let h = exBanner() + `<div class="lhead"><h2>Mes logements</h2><div class="btns" style="margin:0"><button class="btn" data-act="add">Ajouter un logement</button><button class="btn line" data-act="addpdf">Ajouter avec le bail (PDF)</button></div></div>`;
   if (!S.logements.length) return h + emptyCard();
-  return h + S.logements.map(lcard).join('');
+  const H = S.logements.filter(l => !isCom(l)), C = S.logements.filter(isCom);
+  h += H.length ? H.map(lcard).join('') : '<p class="muted">Aucun logement d’habitation pour l’instant.</p>';
+  h += `<div class="lhead" style="margin-top:30px"><h2>Mes locaux commerciaux</h2><div class="btns" style="margin:0"><button class="btn" data-act="addcom">Ajouter un local commercial</button><button class="btn line" data-act="addcompdf">Ajouter avec le bail (PDF)</button></div></div>`;
+  return h + (C.length ? C.map(lcardCom).join('') : `<section class="card"><p class="mb0">Une boutique, un bureau ou un atelier loué à un commerçant, un artisan ou une entreprise se gère ici. L’outil suit les loyers (au mois ou au trimestre, avec ou sans TVA), l’indexation sur l’ILC, l’ILAT ou l’ICC, et les dates du bail commercial : échéances de trois ans, fin du bail, charges.</p></section>`);
+}
+function lcardCom(l) {
+  const t = today(), cur = termsAt(l, t), c = comInfo(l), fut = l.histo.find(h => h.depuis > iso(t)), w = [], per = perLab(l), ht = l.tva ? ' HT' : '';
+  const ttc = l.tva ? ` (${eur(r2((cur.loyer + cur.charges) * (1 + TVA)))} TVA comprise)` : '';
+  const facts = [
+    ['Locataire', l.locataire || 'Aucun : local libre'],
+    ['Activité prévue au bail', l.activite || 'à préciser'],
+    ['Loyer en vigueur', l.debut ? `${eur(cur.loyer)}${ht}${cur.charges > 0 ? ` + ${eur(cur.charges)}${ht} de ${l.chargesMode === 'forfait' ? 'forfait de charges' : 'provisions'}` : ''} par ${per}${ttc}` : '—'],
+    ['Bail', l.debut ? `${c && c.derog ? 'Dérogatoire' : 'Commercial'} de ${durLabel(l.duree)}, depuis le ${fd(pd(l.debut))}` : (+l.duree <= 36 ? 'Dérogatoire' : 'Commercial')],
+    [c && c.derog ? 'Fin du bail' : c && c.prolong ? 'Fin de la durée prévue' : 'Fin du bail', c ? fd(c.fin) + (c.prolong ? ' (tacite prolongation depuis)' : '') : '—'],
+    ['Paiement', parTrim(l) ? `le ${l.jour === 1 ? '1er' : l.jour} de chaque trimestre (janvier, avril, juillet, octobre)` : `le ${l.jour === 1 ? '1er' : l.jour} du mois`],
+    ['TVA', l.tva ? 'oui, 20 % en plus du loyer et des charges' : 'non'],
+    ['Dépôt de garantie', eur(l.depot)],
+    ['Évolution du loyer', l.indexation === 'triennale' ? `révision tous les trois ans, sur demande (${l.indice})` : `indexation chaque année (${l.indice}${l.trim ? ` du ${l.trim === 1 ? '1er' : l.trim + 'e'} trimestre${l.idxAn ? ' ' + l.idxAn : ''}` : ', trimestre à préciser'})`],
+    ['Taxe foncière', l.tfLoc ? 'remboursée par le locataire' : 'à votre charge'],
+    ['Attestation d’assurance du locataire', l.assurLoc ? 'reçue le ' + fd(pd(l.assurLoc)) : l.locataire ? 'à demander' : '—'],
+  ];
+  if (c && !c.derog && c.tri && !c.prolong) facts.splice(5, 0, ['Prochaine échéance de trois ans', fd(c.tri)]);
+  if (l.pnoEch) facts.push(['Assurance propriétaire', 'échéance le ' + fd(nextAnniv(l.pnoEch))]);
+  if (fut) w.push(`Nouveau loyer de ${eur(fut.loyer)}${ht} par ${per} à partir du ${fd(pd(fut.depuis))}.`);
+  if (c && c.derog && !l.sortie) w.push(t <= c.fin ? `Bail dérogatoire : si le locataire reste plus d’un mois après le ${fd(c.fin)} sans opposition de votre part, un bail commercial de neuf ans s’applique.` : `Bail dérogatoire terminé le ${fd(c.fin)} : si le locataire est resté plus d’un mois après, il a désormais un bail commercial de neuf ans.`);
+  if (c && !c.derog && !c.prolong && c.tri && c.tri < c.fin && c.triLim >= t) w.push(`Le locataire peut partir à la fin de la période de trois ans, le ${fd(c.tri)}, s’il vous donne congé au plus tard le ${fd(c.triLim)}, sauf si le bail l’exclut.`);
+  if (c && !c.derog && !c.prolong) w.push(c.limite >= t ? `Pour donner congé à la fin du bail (renouvellement à un nouveau loyer, ou refus), il doit être délivré par commissaire de justice au plus tard le ${fd(c.limite)}.` : `Trop tard pour un congé à la date de fin du bail : sans congé ni demande de renouvellement, le bail continuera par tacite prolongation après le ${fd(c.fin)}.`);
+  if (c && c.prolong && !l.sortie) w.push(`Bail en tacite prolongation : un congé doit être donné au moins six mois à l’avance, pour le dernier jour d’un trimestre civil.${t >= c.douze ? ' Le bail a dépassé douze ans : au renouvellement, le loyer n’est plus plafonné.' : ` Après le ${fd(addD(c.douze, -1))}, il dépassera douze ans : le loyer de renouvellement ne sera plus plafonné.`}`);
+  if (parTrim(l) && l.debut) w.push('Depuis le 28 mai 2026, le locataire d’un commerce ou d’un artisan peut demander à payer chaque mois au lieu de chaque trimestre, s’il n’a pas de retard de paiement.');
+  return `<article class="card"><div class="lhead"><h3>${esc(l.nom)}${exChip(l)}<span class="chip com">Local commercial</span></h3><div class="btns" style="margin:0"><button class="btn line" data-act="edit" data-id="${esc(l.id)}">Modifier</button><button class="btn line" data-act="del" data-id="${esc(l.id)}">Supprimer</button></div></div>
+  <p class="muted mb0">${esc(l.adresse || 'Adresse à compléter')}</p>
+  <dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+  ${w.length ? `<ul class="warns">${w.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${l.notes ? `<p class="small"><b>Notes :</b> ${esc(l.notes)}</p>` : ''}</article>`;
 }
 function lcard(l) {
   const t = today(), cur = termsAt(l, t), b = bailInfo(l), fut = l.histo.find(h => h.depuis > iso(t)), w = [];
@@ -612,12 +751,7 @@ function lcard(l) {
 }
 const F = (id, label, ctrl, hint) => `<div class="f"><label for="${id}">${label}</label>${ctrl}${hint ? `<span class="hint">${hint}</span>` : ''}</div>`;
 const opt = (v, cur, lab) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(lab)}</option>`;
-function logForm(l) {
-  const isNew = !l, prev = S.logements.filter(x => !x.exemple).slice(-1)[0], v = l || newLog(prev);
-  const n = x => x ? nf2.format(x) : '';
-  return `<section class="card"><h2>${isNew ? 'Ajouter un logement' : 'Modifier : ' + esc(v.nom)}</h2>
-  <p class="muted">Les renseignements figurent dans le bail. Seul le nom est obligatoire : vous pourrez compléter plus tard.</p>
-  <div class="pdfbox" id="pdfBox">
+const pdfBox = isNew => `<div class="pdfbox" id="pdfBox">
    <div id="pdfIntro"><h3>${isNew ? 'Le bail est en PDF ?' : 'Vous avez le bail en PDF ?'}</h3>
     <p class="mb0">${isNew ? 'L’outil le lit et remplit les cases pour vous. Vous vérifiez, puis vous enregistrez.' : 'L’outil le lit et complète les cases vides. Il ne change pas ce qui est déjà rempli : il vous montre seulement les différences.'}</p>
     <div class="btns"><button type="button" class="btn${isNew ? '' : ' line'}" data-act="bailpick">Lire le bail (PDF)</button></div>
@@ -626,7 +760,13 @@ function logForm(l) {
     <div class="btns"><button type="button" class="btn sm line" data-act="bailstop">Arrêter</button></div></div>
    <div id="pdfRes" hidden></div>
    <input type="file" id="bailF" accept="application/pdf,.pdf" class="sr" tabindex="-1" aria-hidden="true">
-  </div>
+  </div>`;
+function logForm(l) {
+  const isNew = !l, prev = S.logements.filter(x => !x.exemple).slice(-1)[0], v = l || newLog(prev);
+  const n = x => x ? nf2.format(x) : '';
+  return `<section class="card"><h2>${isNew ? 'Ajouter un logement' : 'Modifier : ' + esc(v.nom)}</h2>
+  <p class="muted">Les renseignements figurent dans le bail. Seul le nom est obligatoire : vous pourrez compléter plus tard.</p>
+  ${pdfBox(isNew)}
   <form id="logForm" data-id="${isNew ? '' : esc(v.id)}" novalidate>
   <fieldset><legend>Le logement</legend><div class="fgrid">
    ${F('f-nom', 'Nom court', `<input id="f-nom" name="nom" required value="${esc(v.nom)}" placeholder="T2 rue Victor-Hugo">`, 'Pour le reconnaître dans les listes.')}
@@ -676,19 +816,77 @@ function logForm(l) {
   <div class="btns"><button class="btn" type="submit">Enregistrer</button><button class="btn line" type="button" data-act="cancel">Annuler</button></div>
   </form></section>`;
 }
+const perTxt = p => p === 'trimestre' ? 'par trimestre' : 'par mois';
+function comForm(l) {
+  const isNew = !l, prev = S.logements.filter(x => !x.exemple).slice(-1)[0], v = l || newLog(prev, true);
+  const n = x => x ? nf2.format(x) : '', cy = today().getFullYear(), per = perTxt(v.periode);
+  const ys = []; for (let y = cy; y >= 2000; y--) ys.push(y);
+  return `<section class="card"><h2>${isNew ? 'Ajouter un local commercial' : 'Modifier : ' + esc(v.nom)}</h2>
+  <p class="muted">Boutique, bureau ou atelier loué à un commerçant, un artisan ou une entreprise (bail commercial de neuf ans, ou bail dérogatoire de trois ans au plus). Les renseignements figurent dans le bail. Seul le nom est obligatoire.</p>
+  ${pdfBox(isNew)}
+  <form id="logForm" data-id="${isNew ? '' : esc(v.id)}" data-nature="commercial" novalidate>
+  <fieldset><legend>Le local</legend><div class="fgrid">
+   ${F('f-nom', 'Nom court', `<input id="f-nom" name="nom" required value="${esc(v.nom)}" placeholder="Boutique rue Nationale">`, 'Pour le reconnaître dans les listes.')}
+   ${F('f-adresse', 'Adresse complète', `<input id="f-adresse" name="adresse" value="${esc(v.adresse)}" autocomplete="off">`, 'Elle figure sur les quittances.')}
+   ${F('f-act', 'Activité prévue au bail', `<input id="f-act" name="activite" value="${esc(v.activite)}" placeholder="Boulangerie, bureaux, coiffure…">`, 'La « destination » des locaux, écrite dans le bail.')}
+   ${F('f-prix', 'Prix d’achat (facultatif)', `<input id="f-prix" name="prix" inputmode="decimal" value="${n(v.prix)}" placeholder="150 000">`, 'Frais de notaire compris. Sert seulement à calculer la rentabilité.')}
+  </div>
+  <label class="check"><input type="checkbox" name="copro"${v.copro ? ' checked' : ''}> Dans un immeuble en copropriété</label></fieldset>
+  <fieldset><legend>Le propriétaire, pour les quittances et les lettres</legend><div class="fgrid">
+   ${F('f-bailleur', 'Nom du propriétaire', `<input id="f-bailleur" name="bailleur" value="${esc(v.bailleur)}">`, 'Vous, ou le nom de la SCI.')}
+   ${F('f-badr', 'Adresse du propriétaire', `<input id="f-badr" name="bailleurAdr" value="${esc(v.bailleurAdr)}">`)}
+   ${F('f-ville', 'Ville de signature', `<input id="f-ville" name="ville" value="${esc(v.ville)}">`, 'Pour « Fait à … ».')}
+   ${F('f-bt', 'Le propriétaire est', `<select id="f-bt" name="bailleurType">${opt('physique', v.bailleurType, 'Une personne')}${opt('sci', v.bailleurType, 'Une SCI familiale')}${opt('societe', v.bailleurType, 'Une autre société')}</select>`)}
+  </div></fieldset>
+  <fieldset><legend>Le locataire et le bail</legend><div class="fgrid">
+   ${F('f-loc', 'Locataire (société ou commerçant)', `<input id="f-loc" name="locataire" value="${esc(v.locataire)}">`, 'Le nom de la société, ou du commerçant.')}
+   ${F('f-contact', 'Téléphone ou e-mail', `<input id="f-contact" name="contact" value="${esc(v.contact)}">`, 'Facultatif.')}
+   ${F('f-debut', 'Début du bail', `<input id="f-debut" name="debut" type="date" value="${esc(v.debut)}">`, 'La date de prise d’effet, ou du dernier renouvellement.')}
+   ${F('f-duree', 'Durée du bail', `<select id="f-duree" name="duree">${opt(108, v.duree, '9 ans (bail commercial)')}${opt(120, v.duree, '10 ans')}${opt(144, v.duree, '12 ans')}${opt(12, v.duree, '1 an (bail dérogatoire)')}${opt(24, v.duree, '2 ans (bail dérogatoire)')}${opt(36, v.duree, '3 ans (bail dérogatoire)')}</select>`, 'Bail commercial : 9 ans au moins. Bail dérogatoire : 3 ans au plus en tout.')}
+   ${F('f-per', 'Le loyer se paie', `<select id="f-per" name="periode">${opt('trimestre', v.periode, 'Chaque trimestre')}${opt('mois', v.periode, 'Chaque mois')}</select>`, 'Trimestres civils : janvier, avril, juillet, octobre.')}
+   ${F('f-loyer', `Loyer hors charges et hors TVA, <span data-per>${per}</span>`, `<input id="f-loyer" name="loyer" inputmode="decimal" value="${n(v.loyer)}" placeholder="1 500,00">`, isNew ? 'Si le bail indique un loyer annuel, divisez-le par 4 (trimestre) ou par 12 (mois).' : 'Dernier montant fixé (après indexation éventuelle).')}
+   ${F('f-charges', `Charges, <span data-per>${per}</span>`, `<input id="f-charges" name="charges" inputmode="decimal" value="${n(v.charges)}" placeholder="150,00">`, 'Provision pour charges, hors TVA.')}
+   ${F('f-cm', 'Les charges sont', `<select id="f-cm" name="chargesMode">${opt('provision', v.chargesMode, 'Des provisions, régularisées chaque année')}${opt('forfait', v.chargesMode, 'Un forfait, sans régularisation')}</select>`)}
+   ${F('f-jour', 'Jour de paiement', `<input id="f-jour" name="jour" type="number" min="1" max="31" value="${esc(v.jour)}">`, 'Le jour du mois, ou du premier mois du trimestre.')}
+   ${F('f-depot', 'Dépôt de garantie', `<input id="f-depot" name="depot" inputmode="decimal" value="${n(v.depot)}">`, 'Au plus un trimestre de loyer pour un bail conclu ou renouvelé depuis le 28 mai 2026.')}
+  </div>
+  <label class="check"><input type="checkbox" name="tva"${v.tva ? ' checked' : ''}> Le loyer est soumis à la TVA (20 % en plus du loyer et des charges)</label>
+  <label class="check"><input type="checkbox" name="tfLoc"${v.tfLoc ? ' checked' : ''}> Le bail met la taxe foncière à la charge du locataire</label></fieldset>
+  <fieldset><legend>Évolution du loyer</legend><div class="fgrid">
+   ${F('f-idx', 'Le loyer évolue', `<select id="f-idx" name="indexation">${opt('annuelle', v.indexation, 'Chaque année (clause d’indexation)')}${opt('triennale', v.indexation, 'Tous les trois ans, sur demande (révision légale)')}</select>`, 'Une « clause d’indexation » ou « d’échelle mobile » : chaque année. Sans elle, la loi permet une révision tous les trois ans.')}
+   ${F('f-ind', 'Indice prévu au bail', `<select id="f-ind" name="indice">${opt('ILC', v.indice, 'ILC (loyers commerciaux)')}${opt('ILAT', v.indice, 'ILAT (bureaux, activités tertiaires)')}${opt('ICC', v.indice, 'ICC (coût de la construction)')}</select>`, 'ILC pour un commerce ou un artisan, ILAT pour des bureaux. L’ICC se trouve dans les anciens baux.')}
+   ${F('f-trim', 'Trimestre de l’indice', `<select id="f-trim" name="trim">${opt(0, v.trim, 'À préciser')}${[1, 2, 3, 4].map(q => opt(q, v.trim, (q === 1 ? '1er' : q + 'e') + ' trimestre')).join('')}</select>`, 'Écrit dans le bail : « indice du … trimestre ».')}
+   ${F('f-ian', 'Année de l’indice de base (facultatif)', `<select id="f-ian" name="idxAn">${opt(0, v.idxAn, 'Je ne sais pas')}${ys.map(y => opt(y, v.idxAn, String(y))).join('')}</select>`, 'L’« indice de base » du bail, par exemple « ILC du 2e trimestre 2023 ».')}
+   ${F('f-rev', 'Date d’indexation, si le bail en fixe une', `<input id="f-rev" name="revDate" type="date" value="${esc(v.revDate)}">`, 'Par exemple le 1er janvier. Sinon, la date anniversaire du bail.')}
+  </div></fieldset>
+  <fieldset><legend>Assurances</legend><p class="small muted">Dates facultatives. Elles servent aux rappels.</p><div class="fgrid">
+   ${F('f-assur', 'Dernière attestation d’assurance du locataire', `<input id="f-assur" name="assurLoc" type="date" value="${esc(v.assurLoc)}">`, 'Date à laquelle vous l’avez reçue. Rappel un an après.')}
+   ${F('f-pno', 'Échéance de votre assurance propriétaire', `<input id="f-pno" name="pnoEch" type="date" value="${esc(v.pnoEch)}">`, 'Date anniversaire du contrat.')}
+  </div></fieldset>
+  <fieldset><legend>Notes</legend><textarea name="notes" rows="3" aria-label="Notes">${esc(v.notes)}</textarea></fieldset>
+  <p class="note warn" id="fErr" role="alert" hidden></p>
+  <div class="btns"><button class="btn" type="submit">Enregistrer</button><button class="btn line" type="button" data-act="cancel">Annuler</button></div>
+  </form></section>`;
+}
 function submitLog(form) {
   const fdata = new FormData(form), g = k => String(fdata.get(k) || '').trim(), err = [];
   const money = (k, lab) => { const s = g(k); if (!s) return 0; const v = num(s); if (isNaN(v) || v < 0) { err.push(`${lab} : écrivez un nombre, par exemple 650 ou 650,50.`); return 0; } return r2(v); };
-  const nom = g('nom'); if (!nom) err.push('Donnez un nom au logement.');
+  const nom = g('nom'); if (!nom) err.push(form.dataset.nature === 'commercial' ? 'Donnez un nom au local.' : 'Donnez un nom au logement.');
   const loyer = money('loyer', 'Loyer'), charges = money('charges', 'Charges'), depot = money('depot', 'Dépôt de garantie'), prix = money('prix', 'Prix d’achat');
-  const dates = {}; for (const k of ['assurLoc', 'chaudDate', 'pnoEch', 'dpeDate', 'elecDate', 'gazDate']) { const s = g(k); if (s && !pd(s)) err.push('Une des dates d’entretien ou de diagnostic est incomplète.'); dates[k] = pd(s) ? s : ''; }
+  const com = form.dataset.nature === 'commercial';
+  const dates = {}; for (const k of com ? ['assurLoc', 'pnoEch'] : ['assurLoc', 'chaudDate', 'pnoEch', 'dpeDate', 'elecDate', 'gazDate']) { const s = g(k); if (s && !pd(s)) err.push('Une des dates d’entretien ou de diagnostic est incomplète.'); dates[k] = pd(s) ? s : ''; }
   const jour = parseInt(g('jour'), 10) || 1; if (jour < 1 || jour > 31) err.push('Le jour de paiement va de 1 à 31.');
   const debut = g('debut'), revDate = g('revDate'); if (debut && !pd(debut)) err.push('La date de début est incomplète.');
   if (err.length) { const e = $('#fErr'); e.textContent = err.join(' '); e.hidden = false; e.scrollIntoView({ block: 'center' }); return; }
   let l = form.dataset.id ? S.logements.find(x => x.id === form.dataset.id) : null;
-  if (!l) { l = newLog(); S.logements.push(l); }
+  if (!l) { l = newLog(null, com); l.suivi = ymOf(today()); S.logements.push(l); }
   const debutChanged = l.debut !== debut;
-  Object.assign(l, { nom, adresse: g('adresse'), type: g('type'), dpe: g('dpe'), zone: g('zone') || 'metro', copro: !!fdata.get('copro'), encadre: !!fdata.get('encadre'),
+  if (com) Object.assign(l, { nature: 'commercial', nom, adresse: g('adresse'), activite: g('activite'), copro: !!fdata.get('copro'), type: 'vide', encadre: false,
+    bailleur: g('bailleur'), bailleurAdr: g('bailleurAdr'), ville: g('ville'), bailleurType: g('bailleurType'), locataire: g('locataire'), contact: g('contact'),
+    debut, duree: +g('duree') || 108, periode: g('periode') === 'mois' ? 'mois' : 'trimestre', chargesMode: g('chargesMode'), jour, depot, tva: !!fdata.get('tva'), tfLoc: !!fdata.get('tfLoc'),
+    clause: true, indexation: g('indexation') === 'triennale' ? 'triennale' : 'annuelle', indice: IDX[g('indice')] ? g('indice') : 'ILC', trim: +g('trim') || 0, idxAn: +g('idxAn') || 0,
+    revDate, notes: g('notes'), prix }, dates);
+  else Object.assign(l, { nom, adresse: g('adresse'), type: g('type'), dpe: g('dpe'), zone: g('zone') || 'metro', copro: !!fdata.get('copro'), encadre: !!fdata.get('encadre'),
     bailleur: g('bailleur'), bailleurAdr: g('bailleurAdr'), ville: g('ville'), bailleurType: g('bailleurType'), locataire: g('locataire'), contact: g('contact'),
     debut, duree: +g('duree') || 36, chargesMode: g('chargesMode'), jour, depot, clause: !!fdata.get('clause'), trim: +g('trim') || 0, revDate, notes: g('notes'),
     prix, chauffage: CHAUF[g('chauffage')] ? g('chauffage') : '' }, dates);
@@ -697,9 +895,9 @@ function submitLog(form) {
     if (debutChanged && debut && debut > last.depuis) l.histo.push({ depuis: debut, loyer, charges, motif: 'bail' });
     else { last.loyer = loyer; last.charges = charges; if (debutChanged && debut && l.histo.length === 1) last.depuis = debut; } }
   l.loyer = loyer; l.charges = charges;
-  save(); ui.edit = null; render(); window.scrollTo(0, 0); toast('Logement enregistré.');
+  save(); ui.edit = null; render(); window.scrollTo(0, 0); toast(com ? 'Local enregistré.' : 'Logement enregistré.');
 }
-function autoDuree(form) { if (!form || form.id !== 'logForm') return; const t = form.elements.type.value, bt = form.elements.bailleurType.value;
+function autoDuree(form) { if (!form || form.id !== 'logForm' || !form.elements.type) return; const t = form.elements.type.value, bt = form.elements.bailleurType.value;
   form.elements.duree.value = t === 'meuble' ? '12' : bt === 'societe' ? '72' : '36'; }
 function delLog(id) {
   S.logements = S.logements.filter(l => l.id !== id);
@@ -716,19 +914,24 @@ const bailLibs = () => BL.libP || (BL.libP = Promise.all([window.AtlasPDF ? 0 : 
 const BLAB = { nom: 'Nom court', adresse: 'Adresse', type: 'Type de location', dpe: 'Classe énergie', zone: 'Situation', copro: 'Immeuble collectif', encadre: 'Loyers encadrés',
   bailleur: 'Nom du propriétaire', bailleurAdr: 'Adresse du propriétaire', ville: 'Ville de signature', bailleurType: 'Le propriétaire est', locataire: 'Locataire', contact: 'Téléphone ou e-mail',
   debut: 'Début du bail', duree: 'Durée du bail', loyer: 'Loyer hors charges', charges: 'Charges', chargesMode: 'Les charges sont', jour: 'Jour de paiement', depot: 'Dépôt de garantie',
-  clause: 'Révision prévue', trim: 'Trimestre de l’IRL', revDate: 'Date de révision', chauffage: 'Chauffage' };
+  clause: 'Révision prévue', trim: 'Trimestre de l’IRL', revDate: 'Date de révision', chauffage: 'Chauffage',
+  activite: 'Activité', periode: 'Le loyer se paie', tva: 'TVA', tfLoc: 'Taxe foncière remboursée', indice: 'Indice', indexation: 'Le loyer évolue', idxAn: 'Année de l’indice de base' };
+const BLABC = { loyer: 'Loyer hors charges et hors TVA', charges: 'Charges', trim: 'Trimestre de l’indice', revDate: 'Date d’indexation' };
+const bLab = (k, com) => (com && BLABC[k]) || BLAB[k] || k;
+const BMISSC = { adresse: 'l’adresse', locataire: 'le nom du locataire', activite: 'l’activité', debut: 'la date de début', duree: 'la durée', periode: 'la période de paiement', loyer: 'le loyer', charges: 'les charges', depot: 'le dépôt de garantie', indice: 'l’indice', trim: 'le trimestre de l’indice' };
 const BMISS = { adresse: 'l’adresse', locataire: 'le nom du locataire', debut: 'la date de début', loyer: 'le loyer', charges: 'les charges', depot: 'le dépôt de garantie', jour: 'le jour de paiement', trim: 'le trimestre de l’IRL', dpe: 'la classe énergie' };
 const BMONEY = ['loyer', 'charges', 'depot'];
 const bShow = (k, v) => BMONEY.includes(k) ? eur(v) : k === 'debut' || k === 'revDate' ? (pd(v) ? fd(pd(v)) : String(v)) : k === 'duree' ? durLabel(+v) : k === 'type' ? (v === 'meuble' ? 'meublé' : 'vide')
   : k === 'chargesMode' ? (v === 'forfait' ? 'un forfait' : 'des provisions') : k === 'trim' ? (+v ? (+v === 1 ? '1er' : v + 'e') + ' trimestre' : 'à préciser') : typeof v === 'boolean' ? (v ? 'oui' : 'non')
   : k === 'chauffage' ? (CHAUF[v] || String(v)) : k === 'bailleurType' ? ({ physique: 'une personne', sci: 'une SCI familiale', societe: 'une autre société' }[v] || String(v))
-  : k === 'zone' ? ({ metro: 'France continentale', corse: 'Corse', dom: 'Outre-mer' }[v] || String(v)) : String(v);
+  : k === 'zone' ? ({ metro: 'France continentale', corse: 'Corse', dom: 'Outre-mer' }[v] || String(v))
+  : k === 'periode' ? (v === 'mois' ? 'chaque mois' : 'chaque trimestre') : k === 'indexation' ? (v === 'triennale' ? 'tous les trois ans, sur demande' : 'chaque année') : k === 'idxAn' ? (+v ? String(v) : 'à préciser') : String(v);
 const bVal = (k, v) => BMONEY.includes(k) ? nf2.format(v) : typeof v === 'boolean' ? v : String(v);
 const bCur = el => el.type === 'checkbox' ? el.checked : el.value.trim();
 const bSame = (k, el, v) => { const c = bCur(el); if (typeof v === 'boolean') return c === v; if (BMONEY.includes(k)) { const n = num(c); return !isNaN(n) && Math.abs(n - v) < 0.005; } return String(c).toLowerCase() === String(v).toLowerCase(); };
 const bEmpty = (k, el, isNew) => { if (isNew) return !el.dataset.touched; const c = bCur(el);
-  if (el.type === 'checkbox' || ['jour', 'duree', 'type', 'chargesMode', 'zone', 'bailleurType'].includes(k)) return false;
-  if (BMONEY.includes(k)) return !c || num(c) === 0; if (k === 'trim') return c === '0'; return c === ''; };
+  if (el.type === 'checkbox' || ['jour', 'duree', 'type', 'chargesMode', 'zone', 'bailleurType', 'periode', 'indice', 'indexation'].includes(k)) return false;
+  if (BMONEY.includes(k)) return !c || num(c) === 0; if (k === 'trim' || k === 'idxAn') return c === '0'; return c === ''; };
 const bSet = (el, v) => { if (el.type === 'checkbox') el.checked = v; else el.value = v; };
 function bMark(el, f) {
   const box = el.closest('.f') || el.closest('.check'); if (!box) return;
@@ -764,7 +967,7 @@ async function bailFile(file) {
     try { await bailLibs(); } catch (e) { throw { code: 'lib' }; }
     const out = await AtlasPDF.read(file, { signal: ctrl.signal, onProgress: bProgress, maxPages: 60 });
     if (ctrl.signal.aborted || !document.body.contains(form)) return;
-    applyBail(form, LectureBail.lire(out.pages, { today: today(), ocrPages: out.ocrPages }), out);
+    applyBail(form, LectureBail.lire(out.pages, { today: today(), ocrPages: out.ocrPages, com: form.dataset.nature === 'commercial' }), out);
   } catch (e) {
     if (!document.body.contains(form)) return;
     if (e && e.name === 'AbortError') bErr('Lecture arrêtée. Vous pouvez choisir à nouveau le bail, ou remplir les cases à la main.');
@@ -776,8 +979,12 @@ async function bailFile(file) {
 function applyBail(form, r, out) {
   const isNew = !form.dataset.id, E = form.elements, filled = [], diffs = [];
   $$('.frombail', form).forEach(x => x.classList.remove('frombail')); $$('.bailnote', form).forEach(x => x.remove());
-  if (r.kind === 'manuscrit') return bManu();
+  const comF = form.dataset.nature === 'commercial';
+  if (r.kind === 'manuscrit') return comF ? bErr(MANU) : bManu();
   if (r.kind === 'vide' || r.kind === 'pasbail') return bErr(r.kind === 'vide' ? 'Aucun texte n’a pu être lu dans ce PDF (pages blanches, ou scan illisible). Remplissez les cases à la main.' : 'Ce document ne ressemble pas à un bail : aucune case n’a été remplie.');
+  // Un bail commercial lu depuis la fiche d'un logement, ou l'inverse : on ne remplit rien, on propose la bonne fiche.
+  if (!comF && r.kind === 'commercial') return bailUI('res', `<p class="note warn" role="alert" tabindex="-1">Ce document est un bail commercial (Code de commerce) : aucune case de cette fiche de logement n’a été remplie.${isNew ? ' Créez plutôt la fiche d’un local commercial : l’outil y lira ce bail.' : ''}</p><div class="btns">${isNew ? '<button type="button" class="btn sm" data-act="bailcom">Créer un local commercial avec ce bail</button>' : ''}<button type="button" class="btn sm line" data-act="bailpick">Choisir un autre fichier</button></div>`);
+  if (comF && !r.com) return bErr(r.kind === 'mobilite' ? 'Ce document est un bail mobilité (logement meublé) : ce n’est pas un bail commercial. Aucune case n’a été remplie.' : 'Ce document ressemble à un bail d’habitation (loi du 6 juillet 1989) : aucune case de cette fiche de local commercial n’a été remplie. Pour un logement, créez plutôt une fiche de logement.');
   for (const [k, f] of Object.entries(r.fields)) {
     const el = E[k]; if (!el || !el.tagName) continue;
     if (bSame(k, el, f.v)) { if (isNew) { bMark(el, f); filled.push(k); } continue; }
@@ -785,21 +992,22 @@ function applyBail(form, r, out) {
   }
   BL.last = r;
   const n = filled.length, found = Object.keys(r.fields).length;
-  const miss = Object.keys(BMISS).filter(k => !r.fields[k] && E[k] && (isNew || bEmpty(k, E[k], false)));
+  const BM = comF ? BMISSC : BMISS, miss = Object.keys(BM).filter(k => !r.fields[k] && E[k] && (isNew || bEmpty(k, E[k], false)));
   let h = `<h3 tabindex="-1">${n ? `Bail lu : ${n} case${n > 1 ? 's' : ''} remplie${n > 1 ? 's' : ''}` : 'Bail lu'}</h3>`;
   if (n) h += `<p>Les cases remplies sont surlignées en jaune, avec la page du bail où se trouve l’information. <b>Vérifiez-les</b> et corrigez si besoin, puis cliquez sur « Enregistrer » en bas de la page. Rien n’est enregistré avant.</p>`;
   else if (!diffs.length) h += `<p>${found ? 'La fiche dit déjà la même chose que le bail pour tout ce que l’outil a trouvé.' : 'L’outil n’a trouvé aucun renseignement utilisable dans ce PDF. Remplissez les cases à la main.'}</p>`;
-  if (miss.length && found) h += `<p>Pas trouvé dans le bail : ${miss.map(k => BMISS[k]).join(', ')}. Complétez ces cases à la main si besoin.</p>`;
-  if (diffs.length) h += `<h3>Le bail ne dit pas la même chose que la fiche</h3><p class="small mb0">Ces cases n’ont pas été modifiées.${diffs.includes('loyer') ? ' Pour le loyer, c’est normal s’il a été révisé depuis la signature.' : ''}</p><ul class="bdiff">${diffs.map(k => {
+  if (miss.length && found) h += `<p>Pas trouvé dans le bail : ${miss.map(k => BM[k]).join(', ')}. Complétez ces cases à la main si besoin.</p>`;
+  if (diffs.length) h += `<h3>Le bail ne dit pas la même chose que la fiche</h3><p class="small mb0">Ces cases n’ont pas été modifiées.${diffs.includes('loyer') ? ` Pour le loyer, c’est normal s’il a été ${comF ? 'indexé' : 'révisé'} depuis la signature.` : ''}</p><ul class="bdiff">${diffs.map(k => {
     const f = r.fields[k], el = E[k], c = el.type === 'checkbox' ? el.checked : el.value.trim();
-    return `<li><span><b>${BLAB[k] || k}</b> : bail ${esc(bShow(k, f.v))} (page ${f.page}) · fiche ${esc(c === '' ? 'vide' : bShow(k, BMONEY.includes(k) ? num(c) : c))}</span><button type="button" class="btn sm line" data-act="bailuse" data-k="${esc(k)}">Prendre la valeur du bail</button></li>`; }).join('')}</ul>`;
+    return `<li><span><b>${esc(bLab(k, comF))}</b> : bail ${esc(bShow(k, f.v))} (page ${f.page}) · fiche ${esc(c === '' ? 'vide' : bShow(k, BMONEY.includes(k) ? num(c) : c))}</span><button type="button" class="btn sm line" data-act="bailuse" data-k="${esc(k)}">Prendre la valeur du bail</button></li>`; }).join('')}</ul>`;
   const W = [];
-  if (r.kind === 'commercial' || r.kind === 'professionnel') W.push(`Ce document ressemble à un bail ${r.kind}. Cet outil est prévu pour les logements loués à des particuliers : vérifiez chaque case avec soin.`);
+  if (comF && r.kind === 'professionnel') W.push('Ce document ressemble à un bail professionnel (professions libérales) : ses règles ne sont pas celles du bail commercial (6 ans au moins, pas de droit au renouvellement). Vérifiez chaque case avec soin.');
+  else if (!comF && r.kind === 'professionnel') W.push('Ce document ressemble à un bail professionnel. Cet outil est prévu pour les logements loués à des particuliers et pour les locaux commerciaux : vérifiez chaque case avec soin.');
   if (r.kind === 'mobilite') W.push('C’est un bail mobilité (1 à 10 mois, logement meublé) : l’outil ne gère pas cette durée. Vérifiez la durée et la date de fin.');
   if (out.ia) W.push('Bail lu par Claude à partir de l’écriture à la main : un nom ou un chiffre peut être mal lu. Comparez chaque case avec le bail avant d’enregistrer.');
   if (out.iaPartial) W.push(`Seules les ${out.iaPartial} premières pages ont été envoyées à Claude : vérifiez le reste du bail.`);
   W.push(...r.warn);
-  const lf = r.fields.loyer; if (lf && filled.includes('loyer') && /signature/.test(lf.note || '')) W.push(`Le loyer lu (${eur(lf.v)}) est celui de la signature du bail. S’il a été révisé depuis, mettez le loyer actuel dans la case.`);
+  const lf = r.fields.loyer; if (lf && filled.includes('loyer') && /signature/.test(lf.note || '')) W.push(`Le loyer lu (${eur(lf.v)}) est celui de la signature du bail. S’il a été ${comF ? 'indexé' : 'révisé'} depuis, mettez le loyer actuel dans la case.`);
   if (out.unreadPages.length) W.push(`${out.unreadPages.length > 1 ? 'Les pages ' + out.unreadPages.join(', ') + ' n’ont' : 'La page ' + out.unreadPages[0] + ' n’a'} pas pu être lue${out.unreadPages.length > 1 ? 's' : ''} : vérifiez ce qu’elle${out.unreadPages.length > 1 ? 's' : ''} contien${out.unreadPages.length > 1 ? 'nent' : 't'}.`);
   if (out.ocrFailed) W.push('Les pages scannées n’ont pas pu être lues sur cet appareil.');
   else if (out.ocrPages.length) W.push('Bail scanné : le texte a été reconnu automatiquement et peut contenir des erreurs, surtout dans les chiffres. Comparez chaque montant avec le bail.');
@@ -811,7 +1019,7 @@ function applyBail(form, r, out) {
 function bailUse(k, btn) {
   const form = $('#logForm'), f = BL.last && BL.last.fields[k], el = form && form.elements[k]; if (!f || !el) return;
   bSet(el, bVal(k, f.v)); bMark(el, f); const li = btn.closest('li');
-  if (li) li.innerHTML = `<span><b>${esc(BLAB[k] || k)}</b> : valeur du bail reprise (${esc(bShow(k, f.v))}). Pensez à enregistrer.</span>`;
+  if (li) li.innerHTML = `<span><b>${esc(bLab(k, form.dataset.nature === 'commercial'))}</b> : valeur du bail reprise (${esc(bShow(k, f.v))}). Pensez à enregistrer.</span>`;
 }
 
 /* Bail rempli à la main : dans la version Claude de l'outil, Claude peut lire l'écriture sur les images des pages.
@@ -956,13 +1164,13 @@ async function bailIA() {
 /* ---------- Loyers ---------- */
 function trLoyer(l, ym) {
   const e = etat(l, ym), k = l.id + '|' + ym, p = S.pay[k] || {}, ak = esc(k), nm = esc(l.nom);
-  return `<tr data-row="${ak}"><td><b>${nm}</b>${exChip(l)}<br><span class="small muted">${esc(e.loc || '')}${e.f > 0 && e.f < 1 ? ' · mois incomplet, au prorata' : ''}</span></td>
+  return `<tr data-row="${ak}"><td><b>${nm}</b>${exChip(l)}<br><span class="small muted">${esc(e.loc || '')}${parTrim(l) && e.f > 0 ? ` · ${e.f < 1 ? 'trimestre incomplet, au prorata' : 'loyer du trimestre'}` : e.f > 0 && e.f < 1 ? ' · mois incomplet, au prorata' : ''}${isCom(l) && l.tva ? ' · TVA comprise' : ''}</span></td>
   <td class="num"><input data-f="du" data-k="${ak}" inputmode="decimal" value="${nf2.format(e.du)}" aria-label="Montant dû, ${nm}"></td>
   <td class="num"><input data-f="recu" data-k="${ak}" inputmode="decimal" value="${p.recu != null ? nf2.format(p.recu) : ''}" placeholder="0,00" aria-label="Montant reçu, ${nm}"></td>
   <td><input type="date" data-f="date" data-k="${ak}" value="${esc(p.date || '')}" aria-label="Date de réception, ${nm}"></td>
   <td class="st">${stampHTML(e, k)}</td><td class="act"><div class="btns" style="margin:0">${actHTML(l, ym, e)}</div></td></tr>`;
 }
-function totLine(ym) { const L = S.logements.filter(l => occ(l, ym).f > 0 || (S.pay[l.id + '|' + ym] || {}).recu);
+function totLine(ym) { const L = S.logements.filter(l => dueOcc(l, ym).f > 0 || (S.pay[l.id + '|' + ym] || {}).recu);
   const du = sum(L, l => etat(l, ym).du), rc = sum(L, l => etat(l, ym).r); return `Total du mois : <b>${eur(rc)}</b> reçus sur ${eur(du)}.`; }
 function yearGrid(y) {
   const L = S.logements.filter(l => periods(l).length); if (!L.length) return '<p>Aucun loyer cette année.</p>';
@@ -977,11 +1185,11 @@ function yearGrid(y) {
 }
 function vLoyers() {
   if (!S.logements.length) return emptyCard();
-  const ym = ui.ym, L = S.logements.filter(l => occ(l, ym).f > 0 || (S.pay[l.id + '|' + ym] || {}).recu), vac = S.logements.filter(l => !L.includes(l));
-  return exBanner() + `<section class="card"><div class="lhead"><h2>Loyers de ${ymLabel(ym)}</h2><div class="monthnav"><button class="btn line" data-act="mprev" aria-label="Mois précédent">‹ Précédent</button>${ym !== ymOf(today()) ? '<button class="btn line" data-act="mnow">Ce mois-ci</button>' : ''}<button class="btn line" data-act="mnext" aria-label="Mois suivant">Suivant ›</button></div></div>
+  const ym = ui.ym, L = S.logements.filter(l => dueOcc(l, ym).f > 0 || (S.pay[l.id + '|' + ym] || {}).recu), vac = S.logements.filter(l => !L.includes(l));
+  return exBanner() + `<section class="card"><div class="lhead"><h2>Loyers ${deM(ymLabel(ym))}</h2><div class="monthnav"><button class="btn line" data-act="mprev" aria-label="Mois précédent">‹ Précédent</button>${ym !== ymOf(today()) ? '<button class="btn line" data-act="mnow">Ce mois-ci</button>' : ''}<button class="btn line" data-act="mnext" aria-label="Mois suivant">Suivant ›</button></div></div>
   <p class="muted small">Écrivez ce que vous avez reçu : l’état se met à jour tout seul. Le montant dû se corrige si besoin (arrivée en cours de mois, arrangement).</p>
   ${L.length ? `<table class="tbl stack"><thead><tr><th>Logement</th><th class="num">Dû</th><th class="num">Reçu</th><th>Reçu le</th><th>État</th><th>Actions</th></tr></thead><tbody>${L.map(l => trLoyer(l, ym)).join('')}</tbody></table><p id="mTot" style="margin-top:12px">${totLine(ym)}</p>` : '<p>Aucun loyer attendu ce mois-ci.</p>'}
-  ${vac.length ? `<p class="small muted mb0">Sans loyer ce mois-ci : ${vac.map(l => esc(l.nom)).join(', ')}.</p>` : ''}</section>
+  ${vac.length ? `<p class="small muted mb0">Sans loyer ce mois-ci : ${vac.map(l => esc(l.nom) + (parTrim(l) && occ(l, ym).f > 0 ? ' (loyer payé au trimestre)' : '')).join(', ')}.</p>` : ''}</section>
   <section class="card"><h2>Année ${ym.slice(0, 4)}</h2><div id="yg">${yearGrid(+ym.slice(0, 4))}</div></section>`;
 }
 function payChange(t) {
@@ -1000,23 +1208,25 @@ function payChange(t) {
 
 /* ---------- Quittances ---------- */
 function quitData(l, ym) {
-  const e = etat(l, ym), t = termsAt(l, dueDate(l, ym)); let lo = r2(t.loyer * e.f), ch = r2(t.charges * e.f);
-  if (Math.abs(lo + ch - e.du) > 0.005) { const tot = t.loyer + t.charges; lo = tot ? r2(e.du * t.loyer / tot) : r2(e.du); ch = r2(e.du - lo); }
+  const e = etat(l, ym), t = termsAt(l, dueDate(l, ym)), d = dueSplit(l, ym); let lo = r2(t.loyer * e.f), ch = r2(t.charges * e.f), tv = d ? d.tv : 0;
+  if (isCom(l)) { if (d) { lo = d.lo; ch = d.ch; }
+    if (Math.abs(lo + ch + tv - e.du) > 0.005) { const k = lo + ch + tv ? e.du / (lo + ch + tv) : 0; if (k) { lo = r2(lo * k); tv = r2(tv * k); ch = r2(e.du - lo - tv); } else { lo = r2(e.du); ch = 0; tv = 0; } } }
+  else if (Math.abs(lo + ch - e.du) > 0.005) { const tot = t.loyer + t.charges; lo = tot ? r2(e.du * t.loyer / tot) : r2(e.du); ch = r2(e.du - lo); }
   const y = +ym.slice(0, 4), m = +ym.slice(5, 7);
-  return { e, lo, ch, from: e.a || new Date(y, m - 1, 1), to: e.b || new Date(y, m, 0), tenant: e.loc || l.locataire, partial: e.s === 'partiel', paid: pd(e.date) || today() };
+  return { e, lo, ch, tv, from: e.a || new Date(y, m - 1, 1), to: e.b || new Date(y, m, 0), tenant: e.loc || l.locataire, partial: e.s === 'partiel', paid: pd(e.date) || today() };
 }
 function quitPaper(l, ym) {
   const q = quitData(l, ym), b = l.bailleur || '(nom du propriétaire)', who = q.tenant || '(nom du locataire)', per = `du ${fd(q.from)} au ${fd(q.to)}`;
-  const amount = q.partial ? q.e.r : q.e.du;
+  const amount = q.partial ? q.e.r : q.e.du, com = isCom(l), ht = com && l.tva ? ' (hors TVA)' : '', qui = com ? 'bailleur du local' : 'propriétaire du logement';
   const body = q.partial
-    ? `Je soussigné(e) ${esc(b)}, propriétaire du logement désigné ci-dessus, déclare avoir reçu de ${esc(who)} la somme de <b>${eur(amount)}</b> (${esc(enLettres(amount))}), en paiement partiel du loyer et des charges de la période ${per}. Il reste dû <b>${eur(q.e.du - q.e.r)}</b>.`
-    : `Je soussigné(e) ${esc(b)}, propriétaire du logement désigné ci-dessus, déclare avoir reçu de ${esc(who)} la somme de <b>${eur(amount)}</b> (${esc(enLettres(amount))}) au titre du loyer et des charges de la période ${per}, et lui en donne quittance, sous réserve de tous mes droits.`;
+    ? `Je soussigné(e) ${esc(b)}, ${qui} désigné ci-dessus, déclare avoir reçu de ${esc(who)} la somme de <b>${eur(amount)}</b> (${esc(enLettres(amount))}), en paiement partiel du loyer et des charges de la période ${per}. Il reste dû <b>${eur(q.e.du - q.e.r)}</b>.`
+    : `Je soussigné(e) ${esc(b)}, ${qui} désigné ci-dessus, déclare avoir reçu de ${esc(who)} la somme de <b>${eur(amount)}</b> (${esc(enLettres(amount))}) au titre du loyer et des charges de la période ${per}, et lui en donne quittance, sous réserve de tous mes droits.`;
   return `<div class="paper"><h2>${q.partial ? 'Reçu de paiement partiel' : 'Quittance de loyer'}</h2><p class="per">Période ${per}</p>
-  <div class="pm"><div><b>Propriétaire</b><br>${esc(b)}${l.bailleurAdr ? '<br>' + esc(l.bailleurAdr) : ''}</div><div><b>Locataire</b><br>${esc(who)}${l.adresse ? '<br>' + esc(l.adresse) : ''}</div></div>
-  <p><b>Logement loué :</b> ${esc(l.adresse || l.nom)}</p><p>${body}</p>
-  <table><tr><td>Loyer hors charges</td><td>${eur(q.lo)}</td></tr><tr><td>${l.chargesMode === 'forfait' ? 'Forfait de charges' : 'Provision pour charges'}</td><td>${eur(q.ch)}</td></tr><tr class="tot"><td>Total de la période</td><td>${eur(q.e.du)}</td></tr>${q.partial ? `<tr><td>Montant reçu</td><td>${eur(q.e.r)}</td></tr><tr class="tot"><td>Reste dû</td><td>${eur(q.e.du - q.e.r)}</td></tr>` : ''}</table>
+  <div class="pm"><div><b>${com ? 'Bailleur' : 'Propriétaire'}</b><br>${esc(b)}${l.bailleurAdr ? '<br>' + esc(l.bailleurAdr) : ''}</div><div><b>Locataire</b><br>${esc(who)}${l.adresse ? '<br>' + esc(l.adresse) : ''}</div></div>
+  <p><b>${com ? 'Local loué' : 'Logement loué'} :</b> ${esc(l.adresse || l.nom)}</p><p>${body}</p>
+  <table><tr><td>Loyer hors charges${ht}</td><td>${eur(q.lo)}</td></tr><tr><td>${l.chargesMode === 'forfait' ? 'Forfait de charges' : 'Provision pour charges'}${ht}</td><td>${eur(q.ch)}</td></tr>${com && l.tva ? `<tr><td>TVA à 20 %</td><td>${eur(q.tv)}</td></tr>` : ''}<tr class="tot"><td>Total de la période${com && l.tva ? ' (TVA comprise)' : ''}</td><td>${eur(q.e.du)}</td></tr>${q.partial ? `<tr><td>Montant reçu</td><td>${eur(q.e.r)}</td></tr><tr class="tot"><td>Reste dû</td><td>${eur(q.e.du - q.e.r)}</td></tr>` : ''}</table>
   <p>Paiement reçu le ${fd(q.paid)}.</p><p>Fait à ${esc(l.ville || '…………')}, le ${fd(today())}.</p><p class="sig">Signature :</p>
-  <p class="pf">${q.partial ? 'Ce reçu ne vaut pas quittance.' : 'Quittance remise gratuitement au locataire (article 21 de la loi n° 89-462 du 6 juillet 1989).'}</p></div>`;
+  <p class="pf">${q.partial ? 'Ce reçu ne vaut pas quittance.' : com ? (l.tva ? 'Loyer soumis à la TVA : pour servir aussi de facture, ce document doit porter les mentions obligatoires d’une facture (numéros de TVA du bailleur et du locataire, numéro de facture…).' : '') : 'Quittance remise gratuitement au locataire (article 21 de la loi n° 89-462 du 6 juillet 1989).'}</p></div>`;
 }
 function quitText(l, ym) { const d = document.createElement('div'); d.innerHTML = quitPaper(l, ym);
   const tx = n => { const c = n.cloneNode(true); c.querySelectorAll('br').forEach(x => x.replaceWith('\n')); return c.textContent.trim(); };
@@ -1024,7 +1234,7 @@ function quitText(l, ym) { const d = document.createElement('div'); d.innerHTML 
 function openQuit(id, ym) {
   const l = S.logements.find(x => x.id === id); if (!l) return; const e = etat(l, ym), d = `data-id="${esc(id)}" data-ym="${esc(ym)}"`;
   const miss = !l.bailleur || !l.adresse || !(e.loc || l.locataire);
-  openDlg(`<div class="lhead"><h2>${e.s === 'partiel' ? 'Reçu' : 'Quittance'} de ${ymLabel(ym)}</h2><button class="btn line" data-dlg="no">Fermer</button></div>
+  openDlg(`<div class="lhead"><h2>${e.s === 'partiel' ? 'Reçu' : 'Quittance'} ${deM(ymLabel(ym))}</h2><button class="btn line" data-dlg="no">Fermer</button></div>
   ${miss ? `<p class="note warn">Complétez la fiche du logement (nom du propriétaire, adresse, locataire) pour une quittance complète. <button class="btn line" data-act="edit" data-id="${esc(id)}">Compléter la fiche</button></p>` : ''}
   ${quitPaper(l, ym)}
   <div class="btns"><button class="btn" data-act="qdl" ${d}>Télécharger</button>${inClaude ? '' : `<button class="btn line" data-act="qprint" ${d}>Imprimer</button>`}<button class="btn line" data-act="qcopy" ${d}>Copier le texte</button></div>
@@ -1039,10 +1249,21 @@ function quitDoc(l, ym) {
 /* ---------- Révision ---------- */
 function vRevision() {
   const L = S.logements.filter(l => l.debut); if (!L.length) return emptyCard();
-  return exBanner() + `<section class="card"><h2>Révision annuelle du loyer</h2><p>Une fois par an, si le bail le prévoit, le loyer hors charges peut suivre l’indice de référence des loyers (IRL) publié par l’INSEE. Dernier indice publié : <b>3e trimestre 2026 = 148,06</b>, soit +1,57 % sur un an. Le suivant (4e trimestre 2026) paraîtra vers la mi-janvier 2027.</p><p class="mb0 small muted">La hausse ne peut pas dépasser la variation de l’indice sur un an, et une révision oubliée plus d’un an est perdue.</p></section>`
-    + L.map(revCard).join('') + irlTable();
+  const H = L.filter(l => !isCom(l)), C = L.filter(isCom), last = c => IDX[c][IDX[c].length - 1], prev = c => { const x = last(c); return idxGet(c, x[0] - 1, x[1]); };
+  const yoy = c => { const v = (last(c)[2] / prev(c) - 1) * 100; return (v >= 0 ? '+' : '−') + nf2.format(Math.abs(v)) + ' %'; };
+  let h = exBanner();
+  if (H.length) h += `<section class="card"><h2>Révision annuelle du loyer des logements</h2><p>Une fois par an, si le bail le prévoit, le loyer hors charges peut suivre l’indice de référence des loyers (IRL) publié par l’INSEE. Dernier indice publié : <b>3e trimestre 2026 = 148,06</b>, soit +1,57 % sur un an. Le suivant (4e trimestre 2026) paraîtra vers la mi-janvier 2027.</p><p class="mb0 small muted">La hausse ne peut pas dépasser la variation de l’indice sur un an, et une révision oubliée plus d’un an est perdue.</p></section>` + H.map(revCard).join('');
+  if (C.length) { const q = last('ILC');
+    h += `<section class="card"><h2>Indexation du loyer des locaux commerciaux</h2><p>Le loyer suit l’indice prévu au bail : ILC pour les commerces et l’artisanat, ILAT pour les bureaux, ICC dans les anciens baux. Derniers indices publiés (${trim(q[1], q[0])}) : <b>ILC ${idxF('ILC', last('ILC')[2])}</b> (${yoy('ILC')} sur un an), <b>ILAT ${idxF('ILAT', last('ILAT')[2])}</b> (${yoy('ILAT')}), <b>ICC ${idxF('ICC', last('ICC')[2])}</b> (${yoy('ICC')}). Ceux du 3e trimestre 2026 paraîtront en décembre 2026.</p><p class="mb0 small muted">L’indexation joue à la hausse comme à la baisse. Avec une clause d’indexation, elle s’applique d’elle-même chaque année ; sans clause, la loi permet une révision tous les trois ans, à la demande du propriétaire ou du locataire.</p></section>` + C.map(revCard).join('');
+  }
+  return h + (H.length ? irlTable() : '') + (C.length ? idxTable() : '');
+}
+function idxTable() {
+  const ys = [...new Set(IDX.ILC.map(x => x[0]))].reverse();
+  return `<section class="card"><details><summary>Les indices des baux commerciaux depuis 2020</summary>${['ILC', 'ILAT', 'ICC'].map(c => `<h3>${esc(IDXN[c][0].toUpperCase() + IDXN[c].slice(1))}</h3><div class="scroll"><table class="tbl"><thead><tr><th>Année</th><th class="num">1er trim.</th><th class="num">2e trim.</th><th class="num">3e trim.</th><th class="num">4e trim.</th></tr></thead><tbody>${ys.map(y => `<tr><td>${y}</td>${[1, 2, 3, 4].map(q => `<td class="num">${idxGet(c, y, q) ? idxF(c, idxGet(c, y, q)) : '—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`).join('')}<p class="src mb0">Source : INSEE, séries <a href="https://www.insee.fr/fr/statistiques/serie/001532540" rel="noopener">ILC 001532540</a>, <a href="https://www.insee.fr/fr/statistiques/serie/001617112" rel="noopener">ILAT 001617112</a> et <a href="https://www.insee.fr/fr/statistiques/serie/000008630" rel="noopener">ICC 000008630</a>. Indice plus ancien : il figure dans le bail, ou sur ces pages. Vérifié le 9 décembre 2026.</p></details></section>`;
 }
 function revCard(l) {
+  if (isCom(l)) return revCardCom(l);
   const r = revInfo(l), id = esc(l.id);
   let h = `<section class="card" data-rev="${id}" data-q="${r ? r.q : 0}" data-y="${r && r.y ? r.y : ''}"><div class="lhead"><h3>${esc(l.nom)}${exChip(l)}</h3><span class="muted">${esc(l.locataire)}</span></div>`;
   const edit = `<button class="btn line" data-act="edit" data-id="${id}">Compléter la fiche</button>`;
@@ -1065,6 +1286,32 @@ function revCard(l) {
   <div class="btns"><button class="btn" data-act="copy" data-src="rt-${id}">Copier la lettre</button><button class="btn line" data-act="revapply" data-id="${id}">Enregistrer le nouveau loyer</button><button class="btn line" data-act="revskip" data-id="${id}">Ne pas réviser cette année</button></div></section>`;
   return h;
 }
+function revCardCom(l) {
+  const r = revInfo(l), id = esc(l.id), per = perLab(l), ht = l.tva ? ' et hors TVA' : '';
+  let h = `<section class="card" data-rev="${id}" data-q="${r ? r.q : 0}" data-y="${r && r.y ? r.y : ''}" data-y0="${r && r.y0 ? r.y0 : ''}"><div class="lhead"><h3>${esc(l.nom)}${exChip(l)}<span class="chip com">Local commercial</span></h3><span class="muted">${esc(l.locataire)}</span></div>`;
+  const edit = `<button class="btn line" data-act="edit" data-id="${id}">Compléter la fiche</button>`;
+  if (!r) return h + `<div class="note"><p>Indiquez la date de début du bail dans la fiche.</p>${edit}</div></section>`;
+  if (!r.q) return h + `<div class="note"><p>Indiquez dans la fiche l’indice prévu au bail (ILC, ILAT ou ICC) et son trimestre, par exemple « ILC du 2e trimestre ».</p>${edit}</div></section>`;
+  if (r.done) return h + (r.tri ? `<div class="note"><p>Révision triennale possible depuis le ${fd(r.date)}, non demandée pour l’instant. Vous pouvez la demander quand vous voulez : elle s’appliquera à partir de la réception de votre demande.</p><button class="btn line" data-act="revundo" data-id="${id}">Calculer la révision</button></div></section>` : `<p class="note">L’indexation du ${fd(r.date)} est enregistrée. Prochaine indexation le ${fd(addM(r.date, 12))}.</p></section>`);
+  const base = termsAt(l, addD(r.eff, -1)).loyer;
+  if (r.tri) h += r.late ? `<div class="note warn"><p><b>Révision triennale possible depuis le ${fd(r.date)}.</b> Le loyer peut suivre la variation de l’indice depuis la dernière fixation du loyer. Envoyez la demande par lettre recommandée avec avis de réception, ou par commissaire de justice : le nouveau loyer s’applique à partir de sa réception, sans rattrapage.</p></div>`
+    : `<p class="note">Révision triennale possible à partir du <b>${fd(r.date)}</b>, sur demande. Elle s’appliquera à partir de la réception de votre demande.</p>`;
+  else h += r.late ? `<div class="note warn"><p><b>L’indexation du ${fd(r.date)} n’est pas enregistrée.</b> La clause d’indexation joue d’elle-même : le nouveau loyer est dû depuis cette date, même si le locataire n’a pas été prévenu. La différence pour les échéances déjà payées peut être réclamée (ou rendue, si l’indice a baissé), dans la limite de cinq ans. Si le loyer de la fiche tient déjà compte de cette indexation, cliquez sur « Déjà appliquée ».</p></div>`
+    : `<p class="note">Prochaine indexation le <b>${fd(r.date)}</b>, d’après le bail. Prévenez le locataire du nouveau loyer avant la première échéance concernée.</p>`;
+  if (r.tri && r.c === 'ICC') h += `<p class="note warn">La révision triennale se calcule sur l’ILC (commerce, artisanat) ou l’ILAT (bureaux), pas sur l’ICC : choisissez l’un d’eux dans la fiche.</p>`;
+  const pub = idxPub(r.y, r.q), hint0 = r.av ? 'Valeur INSEE.' : 'À saisir : valeur écrite dans le bail, ou sur insee.fr.';
+  const hint = r.nv ? 'Valeur INSEE.' : pub > today() ? `Pas encore publié : il paraîtra vers la fin de ${MOIS[pub.getMonth()]} ${pub.getFullYear()}.` : 'À saisir : valeur publiée sur insee.fr.';
+  h += `<div class="fgrid">
+   ${F('ra-' + id, `${r.c} du ${trim(r.q, r.y0)}`, `<input id="ra-${id}" data-r="av" inputmode="decimal" value="${r.av ? idxF(r.c, r.av) : ''}">`, r.tri ? `Indice de la dernière fixation du loyer. ${hint0}` : `L’indice d’un an plus tôt. ${hint0}`)}
+   ${F('rn-' + id, `${r.c} du ${trim(r.q, r.y)}`, `<input id="rn-${id}" data-r="nv" inputmode="decimal" value="${r.nv ? idxF(r.c, r.nv) : ''}">`, hint)}
+   ${F('rl-' + id, `Loyer hors charges${ht} actuel, par ${per}`, `<input id="rl-${id}" data-r="loyer" inputmode="decimal" value="${nf2.format(base)}">`)}
+   ${F('re-' + id, 'Nouveau loyer à partir du', `<input id="re-${id}" data-r="eff" type="date" value="${iso(r.eff)}">`, r.tri ? 'La date où le locataire recevra votre demande.' : 'La date d’indexation prévue au bail.')}
+  </div>
+  <div class="result" aria-live="polite"><p class="big" data-o="res">—</p><p data-o="sub"></p></div>
+  <div class="f"><label for="rt-${id}">Lettre au locataire</label><textarea id="rt-${id}" data-o="letter" rows="15" placeholder="La lettre se remplit dès que les deux indices et le loyer sont indiqués."></textarea><span class="hint">Modifiable avant de la copier.${r.tri ? ' Envoyez-la en recommandé avec avis de réception.' : ' Un courrier simple ou un e-mail suffit ; le nouveau loyer peut aussi figurer sur l’avis d’échéance.'}</span></div>
+  <div class="btns"><button class="btn" data-act="copy" data-src="rt-${id}">Copier la lettre</button><button class="btn line" data-act="revapply" data-id="${id}">Enregistrer le nouveau loyer</button><button class="btn line" data-act="revskip" data-id="${id}">${r.tri ? 'Ne pas demander pour l’instant' : 'Déjà appliquée, ou pas cette année'}</button></div></section>`;
+  return h;
+}
 function entete(l, who) { const a = [l.bailleur || '(nom du propriétaire)']; if (l.bailleurAdr) a.push(l.bailleurAdr); a.push('', who || l.locataire || '(nom du locataire)'); if (l.adresse) a.push(l.adresse);
   a.push('', (l.ville ? l.ville + ', le ' : 'Le ') + fd(today()), ''); return a.join('\n'); }
 const POLI = '\n\nJe vous prie d’agréer, Madame, Monsieur, l’expression de mes salutations distinguées.\n\n';
@@ -1075,6 +1322,14 @@ function revCalc(card) {
   if (!(av > 0) || !(nv > 0) || !(lo > 0)) { res.textContent = 'Nouveau loyer : —'; sub.textContent = 'Saisissez les deux indices et le loyer actuel.'; lt.value = ''; return; }
   const nw = r2(lo * nv / av), d = r2(nw - lo), pct = (nv / av - 1) * 100, sg = d >= 0 ? '+' : '−';
   res.textContent = `Nouveau loyer : ${eur(nw)}`;
+  if (isCom(l)) {
+    const r = revInfo(l), c = l.indice, y0 = +card.dataset.y0 || y - 1, per = perLab(l), ht = l.tva ? ' et hors TVA' : '', vi = v => idxF(c, v);
+    sub.textContent = `${sg}${eur(Math.abs(d))} par ${per} (${sg}${nf2.format(Math.abs(pct))} %). Calcul : ${eur(lo)} × ${vi(nv)} ÷ ${vi(av)}.${d < 0 ? ' L’indice a baissé : le loyer baisse aussi.' : ''}`;
+    const calc = `Indice du ${trim(q, y0)} : ${vi(av)}\nIndice du ${trim(q, y)} : ${vi(nv)}\nCalcul : ${eur(lo)} × ${vi(nv)} ÷ ${vi(av)} = ${eur(nw)}`;
+    lt.value = entete(l) + (r && r.tri
+      ? `\nObjet : demande de révision triennale du loyer\n\nMadame, Monsieur,\n\nLe loyer du local${l.adresse ? ' situé ' + l.adresse : ''} n’a pas été révisé depuis plus de trois ans. Conformément à l’article L145-38 du Code de commerce, je vous demande sa révision selon la variation de l’${IDXN[c]} publié par l’INSEE.\n\n${calc}\n\nLe loyer passera donc de ${eur(lo)} à ${eur(nw)} par ${per}, hors charges${ht}, à compter de la réception de la présente demande. Les charges ne changent pas.`
+      : `\nObjet : indexation annuelle du loyer\n\nMadame, Monsieur,\n\nVotre bail prévoit l’indexation du loyer chaque année selon l’${IDXN[c]} publié par l’INSEE.\n\n${calc}\n\nÀ compter du ${eff ? fd(eff) : '…'}, le loyer passe donc de ${eur(lo)} à ${eur(nw)} par ${per}, hors charges${ht}. Les charges ne changent pas.`) + POLI + (l.bailleur || '');
+    return; }
   sub.textContent = `${sg}${eur(Math.abs(d))} par mois (${sg}${nf2.format(Math.abs(pct))} %). Calcul : ${eur(lo)} × ${nf2.format(nv)} ÷ ${nf2.format(av)}.`;
   lt.value = entete(l) + `\nObjet : révision annuelle du loyer\n\nMadame, Monsieur,\n\nVotre bail prévoit la révision du loyer chaque année selon l’indice de référence des loyers (IRL) publié par l’INSEE.\n\nIndice du ${trim(q, y - 1)} : ${nf2.format(av)}\nIndice du ${trim(q, y)} : ${nf2.format(nv)}\nCalcul : ${eur(lo)} × ${nf2.format(nv)} ÷ ${nf2.format(av)} = ${eur(nw)}\n\nÀ compter du ${eff ? fd(eff) : '…'}, votre loyer passe donc de ${eur(lo)} à ${eur(nw)} par mois, hors charges. Les charges ne changent pas.` + POLI + (l.bailleur || '');
 }
@@ -1084,34 +1339,36 @@ function irlTable() {
 }
 
 /* ---------- Charges ---------- */
+const CHLISTC = ['Taxe foncière (si le bail la met à la charge du locataire)', 'Taxe d’enlèvement des ordures ménagères (si le bail le prévoit expressément)', 'Charges de copropriété récupérables selon le bail', 'Assurance de l’immeuble (si le bail le prévoit)', 'Entretien des parties communes', 'Électricité des parties communes', 'Eau', 'Chauffage collectif', 'Ascenseur'];
 const CHLIST = ['Eau froide et eau chaude', 'Chauffage collectif', 'Ascenseur', 'Entretien des parties communes', 'Électricité des parties communes', 'Espaces verts', 'Taxe d’enlèvement des ordures ménagères', 'Charges récupérables de copropriété (relevé du syndic)', 'Entretien de la chaudière', 'Interphone, antenne collective, ventilation'];
 function vCharges() {
   const L = S.logements.filter(l => periods(l).length); if (!L.length) return emptyCard();
   if (!L.find(l => l.id === ui.ch.id)) ui.ch.id = (L.find(l => l.chargesMode === 'provision') || L[0]).id;
-  const l = L.find(x => x.id === ui.ch.id), y = ui.ch.y, R = S.regul[l.id + '|' + y] || { lignes: [], prov: null, envoye: '' }, cy = today().getFullYear();
-  let h = exBanner() + `<section class="card" id="chBox" data-id="${esc(l.id)}" data-y="${y}"><h2>Régularisation des charges</h2><div class="fgrid">
-   ${F('chL', 'Logement', `<select id="chL" data-f="chsel">${L.map(x => opt(x.id, l.id, x.nom)).join('')}</select>`)}
+  const l = L.find(x => x.id === ui.ch.id), y = ui.ch.y, R = S.regul[l.id + '|' + y] || { lignes: [], prov: null, envoye: '' }, cy = today().getFullYear(), com = isCom(l), memo = com ? chMemoCom : chMemo;
+  let h = exBanner() + `<section class="card" id="chBox" data-id="${esc(l.id)}" data-y="${y}"><h2>${com ? 'État récapitulatif annuel des charges' : 'Régularisation des charges'}</h2><div class="fgrid">
+   ${F('chL', 'Logement ou local', `<select id="chL" data-f="chsel">${L.map(x => opt(x.id, l.id, x.nom)).join('')}</select>`)}
    ${F('chY', 'Année des charges', `<select id="chY" data-f="chyear">${[cy, cy - 1, cy - 2, cy - 3].map(v => opt(v, y, String(v))).join('')}</select>`)}</div>`;
-  if (l.chargesMode === 'forfait') return h + `<p class="note">Ce logement est loué avec un forfait de charges : il n’y a pas de régularisation.</p></section>` + chMemo();
-  const occN = monthsOcc(l, y); if (occN <= 0) return h + `<p class="note">Pas de locataire en ${y} pour ce logement.</p></section>` + chMemo();
+  if (l.chargesMode === 'forfait') return h + `<p class="note">Ce ${bien(l)} est loué avec un forfait de charges : il n’y a pas de régularisation.</p></section>` + memo();
+  const occN = monthsOcc(l, y); if (occN <= 0) return h + `<p class="note">Pas de locataire en ${y} pour ce ${bien(l)}.</p></section>` + memo();
   const pc = provAppelees(l, y), rg = occRange(l, y), cur = termsAt(l, today()).charges;
   h += `<p class="muted">Période occupée : du ${fd(rg.a)} au ${fd(rg.b)}.</p>
-  <h3>Dépenses récupérables de l’année</h3><p class="small muted">Reprenez la partie « récupérable » du relevé de charges du syndic, les factures d’eau, d’entretien, la taxe d’ordures ménagères (sur l’avis de taxe foncière)… pour la période occupée.</p>
+  <h3>${com ? 'Charges, impôts et taxes de l’année à la charge du locataire' : 'Dépenses récupérables de l’année'}</h3><p class="small muted">${com ? 'Seulement ce que le bail met à la charge du locataire, dans son inventaire des charges : relevé du syndic, factures, taxe foncière si le bail le prévoit… pour la période occupée, hors TVA.' : 'Reprenez la partie « récupérable » du relevé de charges du syndic, les factures d’eau, d’entretien, la taxe d’ordures ménagères (sur l’avis de taxe foncière)… pour la période occupée.'}</p>
   <table class="tbl stack" id="chT"><thead><tr><th>Nature de la charge</th><th class="num">Montant</th><th><span class="sr">Retirer</span></th></tr></thead><tbody>${(R.lignes.length ? R.lignes : [{ l: '', m: null }]).map((x, i) => `<tr><td><input list="chList" data-f="chl" data-i="${i}" value="${esc(x.l)}" aria-label="Nature de la charge ${i + 1}"></td><td class="num"><input data-f="chm" data-i="${i}" inputmode="decimal" value="${x.m != null && !isNaN(x.m) ? nf2.format(x.m) : ''}" aria-label="Montant ${i + 1}"></td><td><button class="btn line" data-act="chdel" data-i="${i}">Retirer</button></td></tr>`).join('')}</tbody></table>
-  <datalist id="chList">${CHLIST.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+  <datalist id="chList">${(com ? CHLISTC : CHLIST).map(c => `<option value="${esc(c)}">`).join('')}</datalist>
   <div class="btns" style="margin-bottom:16px"><button class="btn line" data-act="chadd">Ajouter une ligne</button></div>
   <div class="fgrid">${F('chP', `Provisions demandées en ${y}`, `<input id="chP" data-f="chprov" inputmode="decimal" value="${nf2.format(R.prov != null ? R.prov : pc)}">`, `D’après les loyers enregistrés : ${eur(pc)}. Corrigez si besoin.`)}</div>
   <div class="result" aria-live="polite"><p class="big" id="chRes">—</p><p id="chSub"></p></div>
-  <div class="f"><label for="chLet">Lettre au locataire, avec le décompte</label><textarea id="chLet" rows="18"></textarea><span class="hint">À envoyer un mois avant de demander ou de rendre le solde.</span></div>
+  <div class="f"><label for="chLet">Lettre au locataire, avec le décompte</label><textarea id="chLet" rows="18"></textarea><span class="hint">${com ? `À envoyer au plus tard le 30 septembre ${y + 1}${l.copro ? ', ou dans les trois mois qui suivent la reddition des charges de copropriété' : ''}.` : 'À envoyer un mois avant de demander ou de rendre le solde.'}</span></div>
   <div class="btns"><button class="btn" data-act="copy" data-src="chLet">Copier la lettre</button></div>
   <fieldset style="margin-top:20px"><legend>Après l’envoi</legend><div class="fgrid">
-   ${F('chE', 'Décompte envoyé le', `<input id="chE" type="date" data-f="chenv" value="${esc(R.envoye || '')}">`, 'Le rappel disparaît de l’accueil.')}
-   ${F('chNP', 'Nouvelle provision mensuelle', `<input id="chNP" inputmode="decimal" value="">`, `Actuellement ${eur(cur)}. Proposée d’après les dépenses réelles.`)}
+   ${F('chE', com ? 'État récapitulatif envoyé le' : 'Décompte envoyé le', `<input id="chE" type="date" data-f="chenv" value="${esc(R.envoye || '')}">`, 'Le rappel disparaît de l’accueil.')}
+   ${F('chNP', `Nouvelle provision ${parTrim(l) ? 'par trimestre' : 'mensuelle'}`, `<input id="chNP" inputmode="decimal" value="">`, `Actuellement ${eur(cur)}. Proposée d’après les dépenses réelles.`)}
    ${F('chND', 'À partir du', `<input id="chND" type="date" value="${iso(new Date(today().getFullYear(), today().getMonth() + 2, 1))}">`)}
-  </div><div class="btns"><button class="btn line" data-act="chnewprov">Appliquer la nouvelle provision</button></div></fieldset></section>` + chMemo();
+  </div><div class="btns"><button class="btn line" data-act="chnewprov">Appliquer la nouvelle provision</button></div></fieldset></section>` + memo();
   return h;
 }
 const chMemo = () => `<section class="card"><h2>Ce qui peut être demandé au locataire</h2><ul><li>Seules les charges de la liste officielle sont récupérables (décret n° 87-713 du 26 août 1987) : ascenseur, eau froide et chaude, chauffage collectif, entretien et électricité des parties communes, espaces verts, hygiène, menu entretien des équipements communs, taxe d’enlèvement des ordures ménagères…</li><li>Restent à votre charge : la taxe foncière elle-même, les honoraires du syndic, les gros travaux, l’assurance de l’immeuble.</li><li>Un mois avant la régularisation, envoyez le décompte par nature de charges (et, en immeuble collectif, le mode de répartition). Les justificatifs restent à disposition du locataire pendant six mois.</li><li>Une régularisation faite après la fin de l’année qui suit peut être payée en 12 mensualités, si le locataire le demande. Au-delà de trois ans, les sommes ne peuvent plus être réclamées.</li></ul><p class="src mb0">Sources : <a href="https://www.service-public.gouv.fr/particuliers/vosdroits/F947" rel="noopener">service-public.fr, charges locatives</a> ; <a href="https://www.legifrance.gouv.fr/loda/id/JORFTEXT000000509310" rel="noopener">loi du 6 juillet 1989, articles 7-1 et 23</a>.</p></section>`;
+const chMemoCom = () => `<section class="card"><h2>Les charges d’un bail commercial</h2><ul><li>Le locataire ne paie que les charges, impôts et taxes listés dans l’inventaire du bail, avec leur répartition (baux conclus ou renouvelés depuis le 5 novembre 2014).</li><li>Ne peuvent jamais lui être demandés : les grosses réparations (article 606 du Code civil) et leurs honoraires, les honoraires de gestion des loyers, les impôts dont vous êtes redevable, sauf la taxe foncière et les impôts liés à l’usage du local ou à un service dont il profite.</li><li>La taxe foncière n’est remboursable que si le bail le prévoit ; la taxe d’enlèvement des ordures ménagères, seulement si le bail la cite expressément.</li><li>L’état récapitulatif annuel, avec la régularisation des provisions, est à envoyer au plus tard le 30 septembre de l’année suivante (dans les trois mois de la reddition des charges, en copropriété). Le locataire peut demander les justificatifs.</li><li>Sans régularisation, le locataire peut obtenir le remboursement des provisions versées ; un simple retard ne suffit pas si les charges sont justifiées. Les sommes se réclament sur cinq ans.</li></ul><p class="src mb0">Sources : <a href="https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000029103688" rel="noopener">Code de commerce, art. L145-40-2</a> ; <a href="https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000029704677" rel="noopener">art. R145-35</a> ; <a href="https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000029704640" rel="noopener">art. R145-36</a>. Vérifié le 7 décembre 2026.</p></section>`;
 function chLines() { return $$('#chT tbody tr').map(tr => ({ l: tr.querySelector('[data-f=chl]').value.trim(), m: num(tr.querySelector('[data-f=chm]').value) })); }
 function chStore() {
   const box = $('#chBox'); if (!box || !$('#chT')) return; const id = box.dataset.id, y = +box.dataset.y, l = S.logements.find(x => x.id === id), k = id + '|' + y;
@@ -1126,10 +1383,12 @@ function chCalc() {
   const lines = chLines().filter(x => x.l || !isNaN(x.m)), tot = r2(sum(lines, x => isNaN(x.m) ? 0 : x.m)), pv = num($('#chP').value), prov = isNaN(pv) ? 0 : r2(pv), sd = r2(tot - prov);
   $('#chRes').textContent = !lines.length ? 'Ajoutez les dépenses de l’année' : sd > 0 ? `Le locataire vous doit ${eur(sd)}` : sd < 0 ? `Vous rendez ${eur(-sd)} au locataire` : 'Les provisions couvrent exactement les charges';
   $('#chSub').textContent = `Dépenses récupérables ${eur(tot)} − provisions ${eur(prov)}.`;
-  const occN = monthsOcc(l, y), np = $('#chNP'); if (np && !np.dataset.touched) np.value = tot > 0 ? nf2.format(Math.round(tot / occN)) : '';
-  const rg = occRange(l, y), when = ymLabel(ymAdd(ymOf(today()), 2)), cur = termsAt(l, today()).charges, npv = num(np ? np.value : '');
-  const solde = sd > 0 ? `Il reste donc à votre charge la somme de ${eur(sd)}. Elle sera ajoutée à l’échéance de ${when}.` : sd < 0 ? `Vous avez donc versé ${eur(-sd)} de trop. Cette somme sera déduite de l’échéance de ${when}.` : 'Les provisions versées couvrent exactement les charges.';
-  const newp = !isNaN(npv) && npv > 0 && Math.abs(npv - cur) >= 0.01 ? `\n\nPour mieux correspondre aux dépenses réelles, la provision mensuelle pour charges passera de ${eur(cur)} à ${eur(npv)} à compter du ${fd(pd($('#chND').value)) || '…'}.` : '';
+  const occN = monthsOcc(l, y), np = $('#chNP'), com = isCom(l); if (np && !np.dataset.touched) np.value = tot > 0 ? nf2.format(Math.round(tot / occN * (parTrim(l) ? 3 : 1))) : '';
+  let nx = ymAdd(ymOf(today()), 2); if (parTrim(l)) { while ((+nx.slice(5, 7) - 1) % 3) nx = ymAdd(nx, 1); }
+  const rg = occRange(l, y), when = ymLabel(nx), cur = termsAt(l, today()).charges, npv = num(np ? np.value : '');
+  const solde = sd > 0 ? `Il reste donc à votre charge la somme de ${eur(sd)}. Elle sera ajoutée à l’échéance ${deM(when)}.` : sd < 0 ? `Vous avez donc versé ${eur(-sd)} de trop. Cette somme sera déduite de l’échéance ${deM(when)}.` : 'Les provisions versées couvrent exactement les charges.';
+  const newp = !isNaN(npv) && npv > 0 && Math.abs(npv - cur) >= 0.01 ? `\n\nPour mieux correspondre aux dépenses réelles, la provision ${parTrim(l) ? 'trimestrielle' : 'mensuelle'} pour charges passera de ${eur(cur)} à ${eur(npv)} à compter du ${fd(pd($('#chND').value)) || '…'}.` : '';
+  if (com) { $('#chLet').value = entete(l, occ(l, ymOf(rg.b)).loc) + `\nObjet : état récapitulatif des charges de l’année ${y}\n\nMadame, Monsieur,\n\nVoici, conformément à votre bail, l’état récapitulatif des charges, impôts et taxes à votre charge pour le local${l.adresse ? ' situé ' + l.adresse : ''}, pour la période du ${fd(rg.a)} au ${fd(rg.b)} :\n\n${lines.map(x => `– ${x.l || 'Charge'} : ${eur(isNaN(x.m) ? 0 : x.m)}`).join('\n')}\n\nTotal : ${eur(tot)}\nProvisions versées pour la même période : ${eur(prov)}\n\n${solde}${l.tva ? '\n\nCes montants s’entendent hors TVA : la TVA au taux de 20 % s’applique au solde.' : ''}${newp}\n\nLes justificatifs sont à votre disposition : je vous les communiquerai sur simple demande.` + POLI + (l.bailleur || ''); return; }
   $('#chLet').value = entete(l, occ(l, ymOf(rg.b)).loc) + `\nObjet : régularisation des charges de l’année ${y}\n\nMadame, Monsieur,\n\nVoici le décompte des charges récupérables pour la période du ${fd(rg.a)} au ${fd(rg.b)} :\n\n${lines.map(x => `– ${x.l || 'Charge'} : ${eur(isNaN(x.m) ? 0 : x.m)}`).join('\n')}\n\nTotal des charges récupérables : ${eur(tot)}\nProvisions versées pour la même période : ${eur(prov)}\n\n${solde}${newp}\n\nLes justificatifs (factures, relevé de charges de la copropriété${l.copro ? ', mode de répartition entre les locataires' : ''}) sont à votre disposition pendant six mois à compter de l’envoi de ce décompte.` + POLI + (l.bailleur || '');
 }
 
@@ -1139,23 +1398,24 @@ function vDepart() {
   if (!L.find(x => x.id === ui.dep)) ui.dep = (L.find(x => x.sortie && !x.depotRendu) || L[0]).id;
   const l = L.find(x => x.id === ui.dep), D = S.depart[l.id] || { ret: [], prov: 0 }, id = esc(l.id);
   let h = exBanner() + `<section class="card" id="depBox" data-id="${id}"><h2>Départ du locataire et dépôt de garantie</h2><div class="fgrid">
-   ${F('dL', 'Logement', `<select id="dL" data-f="depsel">${L.map(x => opt(x.id, l.id, x.nom)).join('')}</select>`)}
+   ${F('dL', 'Logement ou local', `<select id="dL" data-f="depsel">${L.map(x => opt(x.id, l.id, x.nom)).join('')}</select>`)}
    ${F('dS', 'Remise des clés', `<input id="dS" type="date" data-f="dsortie" value="${esc(l.sortie)}">`, 'Le délai de restitution part de ce jour.')}
    ${F('dE', 'État des lieux de sortie', `<select id="dE" data-f="dedl">${opt('', l.edl, 'Pas encore fait')}${opt('oui', l.edl, 'Conforme à l’entrée')}${opt('non', l.edl, 'Dégradations constatées')}</select>`)}
    ${F('dD', 'Dépôt de garantie versé', `<input id="dD" data-f="ddepot" inputmode="decimal" value="${nf2.format(l.depot)}">`)}</div>`;
-  if (l.depotRendu) return h + `<p class="note">Dépôt de garantie rendu le <b>${fd(pd(l.depotRendu))}</b>.</p><div class="btns"><button class="btn line" data-act="depundo" data-id="${id}">Annuler cette date</button><button class="btn" data-act="newten" data-id="${id}">Préparer l’arrivée d’un nouveau locataire</button></div></section>` + depMemo();
+  if (l.depotRendu) return h + `<p class="note">Dépôt de garantie rendu le <b>${fd(pd(l.depotRendu))}</b>.</p><div class="btns"><button class="btn line" data-act="depundo" data-id="${id}">Annuler cette date</button><button class="btn" data-act="newten" data-id="${id}">Préparer l’arrivée d’un nouveau locataire</button></div></section>` + (isCom(l) ? depMemoCom() : depMemo());
   h += `<h3>Retenues</h3><p class="small muted">Seulement si elles sont justifiées : dégradations constatées à l’état des lieux (devis ou factures), loyers ou charges impayés.</p>
   <table class="tbl stack" id="dT"><thead><tr><th>Motif</th><th class="num">Montant</th><th><span class="sr">Retirer</span></th></tr></thead><tbody>${(D.ret.length ? D.ret : [{ l: '', m: null }]).map((x, i) => `<tr><td><input data-f="drl" data-i="${i}" value="${esc(x.l)}" aria-label="Motif ${i + 1}"></td><td class="num"><input data-f="drm" data-i="${i}" inputmode="decimal" value="${x.m != null && !isNaN(x.m) ? nf2.format(x.m) : ''}" aria-label="Montant ${i + 1}"></td><td><button class="btn line" data-act="ddel" data-i="${i}">Retirer</button></td></tr>`).join('')}</tbody></table>
   <div class="btns" style="margin-bottom:16px"><button class="btn line" data-act="dadd">Ajouter une retenue</button></div>
-  ${l.copro ? `<div class="fgrid">${F('dP', 'Somme gardée jusqu’aux comptes annuels de l’immeuble', `<input id="dP" data-f="dprov" inputmode="decimal" value="${D.prov ? nf2.format(D.prov) : ''}">`, `20 % du dépôt au plus : ${eur(l.depot * 0.2)}. Le solde se rend dans le mois qui suit l’approbation des comptes.`)}</div>` : ''}
+  ${l.copro && !isCom(l) ? `<div class="fgrid">${F('dP', 'Somme gardée jusqu’aux comptes annuels de l’immeuble', `<input id="dP" data-f="dprov" inputmode="decimal" value="${D.prov ? nf2.format(D.prov) : ''}">`, `20 % du dépôt au plus : ${eur(l.depot * 0.2)}. Le solde se rend dans le mois qui suit l’approbation des comptes.`)}</div>` : ''}
   <div class="result" aria-live="polite"><p class="big" id="dRes">—</p><p id="dSub"></p></div>
   <div class="f"><label for="dLet">Lettre au locataire</label><textarea id="dLet" rows="16"></textarea></div>
   <div class="btns"><button class="btn" data-act="copy" data-src="dLet">Copier la lettre</button></div>
   <fieldset style="margin-top:20px"><legend>Une fois le dépôt rendu</legend><div class="fgrid">${F('dR', 'Rendu le', `<input id="dR" type="date" value="${iso(today())}">`)}</div>
-  <div class="btns"><button class="btn line" data-act="deprendu" data-id="${id}">Enregistrer la restitution</button><button class="btn line" data-act="newten" data-id="${id}">Préparer l’arrivée d’un nouveau locataire</button></div></fieldset></section>` + depMemo();
+  <div class="btns"><button class="btn line" data-act="deprendu" data-id="${id}">Enregistrer la restitution</button><button class="btn line" data-act="newten" data-id="${id}">Préparer l’arrivée d’un nouveau locataire</button></div></fieldset></section>` + (isCom(l) ? depMemoCom() : depMemo());
   return h;
 }
 const depMemo = () => `<section class="card"><h2>Les règles du dépôt de garantie</h2><ul><li>Montant : 1 mois de loyer hors charges au plus pour un logement vide, 2 mois pour un meublé. Il ne se révise pas en cours de bail.</li><li>À rendre dans le mois qui suit la remise des clés si l’état des lieux de sortie est conforme à celui d’entrée, sinon dans les deux mois, déduction faite des sommes justifiées.</li><li>En retard, la somme due est majorée de 10 % du loyer mensuel hors charges par mois de retard commencé, sauf si le locataire ne vous a pas donné sa nouvelle adresse.</li><li>Après le départ, pensez à mettre à jour la déclaration d’occupation sur impots.gouv.fr.</li></ul><p class="src mb0">Sources : <a href="https://www.service-public.gouv.fr/particuliers/vosdroits/F31269" rel="noopener">service-public.fr, dépôt de garantie</a> ; <a href="https://www.legifrance.gouv.fr/loda/id/JORFTEXT000000509310" rel="noopener">loi du 6 juillet 1989, article 22</a>.</p></section>`;
+const depMemoCom = () => `<section class="card"><h2>Le dépôt de garantie d’un bail commercial</h2><ul><li>Bail conclu ou renouvelé depuis le 28 mai 2026 : les sommes versées en garantie ne peuvent pas dépasser un trimestre de loyer, et se rendent au plus tard trois mois après la remise des clés, déduction faite des sommes dues et justifiées.</li><li>Bail plus ancien : le montant et le délai sont ceux que prévoit le bail.</li><li>En cas de vente du local, c’est le nouveau propriétaire qui doit rendre le dépôt.</li><li>Faites un état des lieux de sortie, comme à l’entrée : il justifie les retenues pour dégradations.</li></ul><p class="src mb0">Sources : <a href="https://www.legifrance.gouv.fr/jorf/article_jo/JORFARTI000054131669" rel="noopener">loi n° 2026-403 du 26 mai 2026, article 62</a> (Code de commerce, art. L145-40). Vérifié le 7 décembre 2026.</p></section>`;
 function depLines() { return $$('#dT tbody tr').map(tr => ({ l: tr.querySelector('[data-f=drl]').value.trim(), m: num(tr.querySelector('[data-f=drm]').value) })); }
 function depStore() { const box = $('#depBox'); if (!box || !$('#dT')) return; const id = box.dataset.id;
   const p = $('#dP') ? num($('#dP').value) : NaN;
@@ -1167,12 +1427,13 @@ function depCalc() {
   $('#dRes').textContent = rest >= 0 ? `À rendre : ${eur(rest)}` : `Rien à rendre : il vous reste dû ${eur(-rest)}`;
   const notes = [];
   if (!out) notes.push('Indiquez la date de remise des clés pour connaître le délai.');
+  else if (isCom(l)) notes.push(t <= lim ? `Au plus tard le ${fd(lim)}, trois mois après la remise des clés (baux conclus ou renouvelés depuis le 28 mai 2026 ; pour un bail plus ancien, suivez le délai qu’il prévoit).` : `Délai de trois mois dépassé depuis le ${fd(lim)} : rendez le dépôt au plus vite.`);
   else if (t <= lim) notes.push(`Au plus tard le ${fd(lim)}${l.edl ? '' : ' (un mois après la remise des clés ; deux mois si l’état des lieux montre des dégradations)'}.`);
   else notes.push(`Délai dépassé depuis le ${fd(lim)} : majoration de ${eur(pen.p)} incluse (${pen.k} mois de retard commencé${pen.k > 1 ? 's' : ''}).`);
   if (prov > l.depot * 0.2 + 0.005) notes.push('La somme gardée pour les comptes de l’immeuble dépasse 20 % du dépôt.');
   $('#dSub').textContent = notes.join(' ');
   const who = periods(l).slice(-1)[0];
-  $('#dLet').value = entete(l, who ? who.loc : '') + `\nObjet : restitution du dépôt de garantie\n\nMadame, Monsieur,\n\nVous m’avez remis les clés du logement${l.adresse ? ' situé ' + l.adresse : ''} le ${out ? fd(out) : '…'}.\n\nDépôt de garantie versé à l’entrée : ${eur(l.depot)}` +
+  $('#dLet').value = entete(l, who ? who.loc : '') + `\nObjet : restitution du dépôt de garantie\n\nMadame, Monsieur,\n\nVous m’avez remis les clés du ${bien(l)}${l.adresse ? ' situé ' + l.adresse : ''} le ${out ? fd(out) : '…'}.\n\nDépôt de garantie versé à l’entrée : ${eur(l.depot)}` +
     (rets.length ? `\n\nRetenues, justifiées par l’état des lieux de sortie et les pièces jointes :\n${rets.map(x => `– ${x.l || 'Retenue'} : ${eur(isNaN(x.m) ? 0 : x.m)}`).join('\n')}` : '') +
     (prov ? `\n\nSomme conservée jusqu’à l’arrêté des comptes annuels de l’immeuble : ${eur(prov)}. Le solde vous sera versé dans le mois qui suit leur approbation.` : '') +
     (pen.p ? `\n\nMajoration pour restitution tardive : ${eur(pen.p)}` : '') +
@@ -1181,19 +1442,20 @@ function depCalc() {
 
 /* ---------- Entretien : attestations ---------- */
 const MK = {
-  assur: { t: 'Attestation d’assurance du locataire', f: 'assurLoc', x: 'Le locataire doit être assuré contre les risques locatifs (dégât des eaux, incendie…) et vous en donner la preuve à la remise des clés, puis chaque année si vous la demandez. S’il ne le fait pas, l’ADIL vous indiquera gratuitement la marche à suivre.' },
+  assur: { t: 'Attestation d’assurance du locataire', f: 'assurLoc', xc: 'Le bail commercial oblige en général le locataire à assurer le local (incendie, dégât des eaux, responsabilité civile) et à en justifier chaque année. Relisez la clause « assurances » de votre bail.', x: 'Le locataire doit être assuré contre les risques locatifs (dégât des eaux, incendie…) et vous en donner la preuve à la remise des clés, puis chaque année si vous la demandez. S’il ne le fait pas, l’ADIL vous indiquera gratuitement la marche à suivre.' },
   chaud: { t: 'Entretien annuel de la chaudière', f: 'chaudDate', x: 'Une chaudière individuelle (gaz, fioul, bois) doit être entretenue chaque année par un professionnel. C’est au locataire de le faire faire, sauf clause contraire du bail. Le professionnel remet une attestation dans les 15 jours.' } };
 function maintLetter(l, k) {
   const ou = l.adresse ? ' situé ' + l.adresse : ' que vous louez';
   const body = k === 'assur'
-    ? `Objet : attestation d’assurance habitation\n\nMadame, Monsieur,\n\nComme le prévoit la loi (article 7 de la loi du 6 juillet 1989), je vous remercie de bien vouloir me transmettre l’attestation d’assurance habitation en cours de validité pour le logement${ou}.\n\nUne copie ou une photo de l’attestation suffit, par courrier ou par e-mail.`
+    ? isCom(l) ? `Objet : attestation d’assurance\n\nMadame, Monsieur,\n\nComme le prévoit votre bail, je vous remercie de bien vouloir me transmettre l’attestation d’assurance en cours de validité pour le local${ou}.\n\nUne copie de l’attestation suffit, par courrier ou par e-mail.`
+    : `Objet : attestation d’assurance habitation\n\nMadame, Monsieur,\n\nComme le prévoit la loi (article 7 de la loi du 6 juillet 1989), je vous remercie de bien vouloir me transmettre l’attestation d’assurance habitation en cours de validité pour le logement${ou}.\n\nUne copie ou une photo de l’attestation suffit, par courrier ou par e-mail.`
     : `Objet : entretien annuel de la chaudière\n\nMadame, Monsieur,\n\nLa chaudière du logement${ou} doit être entretenue chaque année par un professionnel. Sauf disposition contraire de votre bail, cet entretien est à la charge du locataire.\n\nJe vous remercie de bien vouloir me transmettre une copie de l’attestation du dernier entretien, ou de le faire réaliser s’il date de plus d’un an.`;
   return entete(l) + '\n' + body + POLI + (l.bailleur || '');
 }
 function openMaint(id, k) {
   const l = S.logements.find(x => x.id === id), M = MK[k]; if (!l || !M) return; const d = `data-id="${esc(id)}" data-kind="${k}"`, last = pd(l[M.f]);
   openDlg(`<div class="lhead"><h2>${esc(M.t)}</h2><button class="btn line" data-dlg="no">Fermer</button></div>
-  <p class="muted">${esc(l.nom)}${l.locataire ? ' · ' + esc(l.locataire) : ''}${last ? ' · dernière reçue le ' + fd(last) : ''}</p><p>${esc(M.x)}</p>
+  <p class="muted">${esc(l.nom)}${l.locataire ? ' · ' + esc(l.locataire) : ''}${last ? ' · dernière reçue le ' + fd(last) : ''}</p><p>${esc(isCom(l) && M.xc ? M.xc : M.x)}</p>
   <div class="f"><label for="mLet">Lettre au locataire</label><textarea id="mLet" rows="14">${esc(maintLetter(l, k))}</textarea><span class="hint">Modifiable. Un e-mail ou un SMS avec le même texte convient aussi.</span></div>
   <div class="btns"><button class="btn line" data-act="copy" data-src="mLet">Copier la lettre</button></div>
   <fieldset style="margin-top:18px"><legend>Quand vous l’avez reçue</legend><div class="fgrid">${F('mDate', 'Attestation reçue le', `<input id="mDate" type="date" value="${iso(today())}">`)}</div>
@@ -1207,7 +1469,8 @@ function agendaEvents() {
   const add = (uid, d, title, desc, al, late) => { if (!d) return; if (d < t) { if (!late) return; d = t; } if (d > H) return; ev.push({ uid: uid + '@mes-locations', d, title, desc, al }); };
   for (const l of L) {
     const id = l.id, nm = ' – ' + l.nom, actif = !!l.debut && (!l.sortie || pd(l.sortie) >= t);
-    if (actif) {
+    if (actif && isCom(l)) comAgenda(l, add);
+    else if (actif) {
       const r = revInfo(l);
       if (r && !r.gel) {
         if (r.late && !r.done) add(`revlim-${id}-${ymd(r.date)}`, r.limit, 'Dernier jour pour demander la révision du loyer' + nm, `La date de révision (${fd(r.date)}) est passée : la demande vaut à partir de sa date, sans rattrapage. Calcul et lettre dans l’onglet Révision.`, 14);
@@ -1225,6 +1488,7 @@ function agendaEvents() {
       }
     }
     if (l.sortie && !l.depotRendu && l.depot > 0) { const lim = depLimit(l); add(`depot-${id}-${ymd(lim)}`, lim, 'Rendre le dépôt de garantie' + nm, 'Au plus tard ce jour-là. Montant et lettre dans l’onglet Départ.', 7, true); }
+    if (isCom(l)) { if (l.pnoEch) { let n = nextAnniv(l.pnoEch); if (S.done[`pno|${id}|${iso(n)}`]) n = addM(n, 12); add(`pno-${id}-${ymd(n)}`, n, 'Échéance de l’assurance propriétaire' + nm, 'Votre assurance propriétaire se renouvelle. Vérifiez qu’elle couvre bien ce local et comparez son prix.', 14); } continue; }
     const ch = new Set(); for (const p of periods(l)) { ch.add(p.a.getFullYear()); if (p.b && p.b <= t) ch.add(p.b.getFullYear()); }
     for (const y of ch) { if (y < t.getFullYear() - 1 || S.done[`decl|${id}|${y}`]) continue;
       add(`decl-${id}-${y}`, new Date(y + 1, 5, 30), 'Déclarer le changement d’occupant aux impôts' + nm, 'Sur impots.gouv.fr, espace particulier, rubrique « Biens immobiliers ». Une amende de 150 € est prévue en cas d’oubli.', 14); }
@@ -1239,6 +1503,23 @@ function agendaEvents() {
   let m1 = new Date(t.getFullYear(), t.getMonth(), dd); if (m1 < t) m1 = new Date(t.getFullYear(), t.getMonth() + 1, dd);
   ev.unshift({ uid: 'loyers-du-mois@mes-locations', d: m1, title: 'Noter les loyers reçus', desc: 'Ouvrez « Mes locations » et notez les loyers arrivés ce mois-ci : quittances et relances se préparent ensuite.', al: 0, rrule: 'FREQ=MONTHLY' });
   return ev;
+}
+function comAgenda(l, add) {
+  const id = l.id, nm = ' – ' + l.nom, t = today(), r = revInfo(l), c = comInfo(l), H = addM(t, 13);
+  if (r) {
+    if (r.tri) { if (!r.done && r.date >= t) add(`revtri-${id}-${ymd(r.date)}`, r.date, 'Révision triennale du loyer possible' + nm, 'Vous pouvez demander la révision du loyer selon l’indice du bail. Calcul et lettre dans l’onglet Révision de « Mes locations ». Elle s’applique à partir de la réception de la demande.', 14); }
+    else { if (r.late && !r.done) add(`idxlate-${id}-${ymd(r.date)}`, t, 'Indexation du loyer à appliquer' + nm, `L’indexation du ${fd(r.date)} n’est pas encore enregistrée. Calcul et lettre dans l’onglet Révision.`, 0);
+      for (let d = r.late || r.done ? addM(r.date, 12) : r.date; d <= H; d = addM(d, 12)) add(`idx-${id}-${ymd(d)}`, d, 'Indexation du loyer' + nm, 'Calculez le nouveau loyer dans l’onglet Révision de « Mes locations » et prévenez le locataire.', 14); } }
+  if (l.locataire && pd(l.assurLoc)) { const d = addM(pd(l.assurLoc), 12); add(`assur-${id}-${ymd(d)}`, d, 'Redemander l’attestation d’assurance' + nm, 'Le bail prévoit en général que le locataire justifie chaque année de son assurance. La lettre est prête dans « Mes locations », page d’accueil.', 7, true); }
+  if (l.chargesMode === 'provision') for (const y of [t.getFullYear() - 1, t.getFullYear()]) {
+    if (monthsOcc(l, y) <= 0 || (S.regul[id + '|' + y] || {}).envoye) continue;
+    add(`recap-${id}-${y}`, new Date(y + 1, 8, 30), `Envoyer l’état récapitulatif des charges de ${y}` + nm, 'Dernier jour (dans les trois mois de la reddition des charges, en copropriété). Décompte et lettre dans l’onglet Charges.', 30, true); }
+  if (l.tfLoc) { const d = new Date(t.getFullYear() + (t.getMonth() >= 8 ? 1 : 0), 8, 15); add(`tf-${id}-${d.getFullYear()}`, d, `Demander le remboursement de la taxe foncière ${d.getFullYear()}` + nm, 'Le bail la met à la charge du locataire. Envoyez-lui une copie de l’avis avec la demande, dès que vous l’avez reçu.', 0); }
+  if (!c || l.sortie) return;
+  if (c.derog) { add(`derog-${id}-${ymd(c.fin)}`, c.fin, 'Fin du bail dérogatoire' + nm, 'Si le locataire reste plus d’un mois après cette date sans opposition de votre part, un bail commercial de neuf ans s’applique automatiquement.', 60); return; }
+  if (!c.prolong) add(`congecom-${id}-${ymd(c.limite)}`, c.limite, 'Dernier jour pour donner congé (fin du bail commercial)' + nm, `Le bail se termine le ${fd(c.fin)}. Congé (avec offre de renouvellement ou refus) à délivrer par commissaire de justice au plus tard ce jour-là. Sinon, le bail continue par tacite prolongation.`, 90);
+  if (c.tri && c.tri < c.fin) add(`tri-${id}-${ymd(c.tri)}`, c.tri, 'Fin d’une période de trois ans du bail' + nm, `Le locataire peut partir ce jour-là s’il vous a donné congé au plus tard le ${fd(c.triLim)}, sauf si le bail l’exclut.`, 0);
+  if (l.debut >= '2014-11-05') for (const E of c.tris) add(`trav-${id}-${ymd(E)}`, addM(E, 2), 'Informer le locataire des travaux (échéance de trois ans)' + nm, 'Dernier jour pour lui envoyer l’état prévisionnel des travaux des trois prochaines années et le récapitulatif de ceux des trois dernières (article R145-37 du Code de commerce).', 30);
 }
 const icsEsc = s => String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
 const enc8 = new TextEncoder();
@@ -1275,7 +1556,7 @@ const pct = v => nf1.format(v * 100) + ' %';
 function bilan(l, y) {
   let hc = 0, cc = 0;
   for (let m = 1; m <= 12; m++) { const ym = `${y}-${String(m).padStart(2, '0')}`, p = S.pay[l.id + '|' + ym]; if (!p || !(+p.recu > 0)) continue;
-    const tr = termsAt(l, dueDate(l, ym)), tot = tr.loyer + tr.charges, part = tot > 0 ? tr.loyer / tot : 1; hc += p.recu * part; cc += p.recu * (1 - part); }
+    const tr = termsAt(l, dueDate(l, ym)), tot = tr.loyer + tr.charges, part = tot > 0 ? tr.loyer / tot : 1, net = isCom(l) && l.tva ? p.recu / (1 + TVA) : p.recu; hc += net * part; cc += net * (1 - part); }
   const D = S.dep.filter(d => d.log === l.id && d.date.slice(0, 4) === String(y)), by = {};
   for (const d of D) by[d.cat] = r2((by[d.cat] || 0) + d.m);
   const tout = r2(sum(D, d => d.m));
@@ -1312,32 +1593,35 @@ function depCard(y) {
 }
 const tmiV = () => S.tmi === '' ? null : +S.tmi / 100;
 function videCard(V, y) {
-  const R = r2(sum(V, b => b.hc)), n = V.filter(b => b.hc > 0).length, forf = 20 * n, cat = k => r2(sum(V, b => b.by[k] || 0));
+  const R0 = r2(sum(V, b => b.hc)), tfR = r2(sum(V.filter(b => isCom(b.l) && b.l.tfLoc), b => b.by.tf || 0)), R = r2(R0 + tfR), n = V.filter(b => b.hc > 0).length, forf = 20 * n, cat = k => r2(sum(V, b => b.by[k] || 0));
+  const hasCom = V.some(b => isCom(b.l)), lv = hasCom ? 'revenus fonciers' : 'loyers de location vide';
   const Dd = r2(sum(V, b => b.ded) + forf), I = cat('int'), res = r2(R - Dd), micro = r2(R * 0.7), microOk = R <= 15000, tmi = tmiV();
   let g = 0, rep = 0; if (res < 0) { g = r2(Math.min(10700, R >= I ? Dd - R : Dd - I)); rep = r2(-res - g); }
   const reel = !microOk || res < micro - 0.5, names = V.map(b => esc(b.l.nom)).join(', ');
   const imp = base => tmi == null ? null : base >= 0 ? { ir: r2(base * tmi), ps: r2(base * 0.172) } : { ir: r2(-g * tmi), ps: 0 };
   const iM = imp(micro), iR = imp(res >= 0 ? res : -1), impTxt = x => x.ir < 0 ? `économie d’environ ${eur(-x.ir)}` : `environ ${eur(x.ir + x.ps)}`;
-  let h = `<section class="card"><h2>Location vide : déclaration des loyers de ${y}</h2><p class="muted">${names}</p>`;
-  if (R === 0 && Dd === 0) return h + `<p class="note mb0">Aucun loyer de location vide noté pour ${y}. Notez les loyers reçus dans l’onglet <a href="#loyers">Loyers</a> pour obtenir le calcul.</p></section>`;
-  h += !microOk ? `<div class="result"><p class="big">Régime réel obligatoire</p><p>Vos loyers de location vide dépassent 15 000 € : déclarez-les sur le formulaire 2044.</p></div>`
+  let h = `<section class="card"><h2>${hasCom ? 'Logements vides et locaux commerciaux' : 'Location vide'} : déclaration des loyers de ${y}</h2><p class="muted">${names}</p>`;
+  if (R === 0 && Dd === 0) return h + `<p class="note mb0">Aucun loyer de ${hasCom ? 'location nue' : 'location vide'} noté pour ${y}. Notez les loyers reçus dans l’onglet <a href="#loyers">Loyers</a> pour obtenir le calcul.</p></section>`;
+  h += !microOk ? `<div class="result"><p class="big">Régime réel obligatoire</p><p>Vos ${lv} dépassent 15 000 € : déclarez-les sur le formulaire 2044.</p></div>`
     : reel ? `<div class="result"><p class="big">Le régime réel serait plus avantageux</p><p>${res >= 0 ? `Revenu imposable de ${eur(res)} au lieu de ${eur(micro)} avec le micro-foncier.` : `Un déficit de ${eur(-res)}, qui réduit vos autres revenus, au lieu d’un revenu imposable de ${eur(micro)} avec le micro-foncier.`}</p></div>
       <p class="note warn">L’option pour le régime réel vaut pour 3 ans au moins. Avant de la choisir, regardez si elle restera intéressante les années suivantes : de gros travaux ne reviennent pas chaque année.</p>`
     : `<div class="result"><p class="big">Le micro-foncier est le plus avantageux</p><p>Rien à justifier : vous déclarez le total des loyers, l’abattement de 30 % est appliqué automatiquement.</p></div>`;
   h += `<table class="tbl stack"><thead><tr><th>Calcul</th><th class="num">Micro-foncier</th><th class="num">Régime réel</th></tr></thead><tbody>
-  <tr><td>Loyers hors charges encaissés</td><td class="num">${eur(R)}</td><td class="num">${eur(R)}</td></tr>
+  <tr><td>Loyers hors charges encaissés${tfR ? ', et taxe foncière remboursée par le locataire' : ''}${V.some(b => isCom(b.l) && b.l.tva) ? ', hors TVA' : ''}</td><td class="num">${eur(R)}</td><td class="num">${eur(R)}</td></tr>
   <tr><td>À déduire</td><td class="num">− ${eur(R - micro)}<br><span class="small muted">abattement de 30 %</span></td><td class="num">− ${eur(Dd)}<br><span class="small muted">dépenses, dont ${eur(forf)} de forfait</span></td></tr>
   <tr><td><b>Revenu imposable</b></td><td class="num"><b>${microOk ? eur(micro) : 'impossible'}</b></td><td class="num"><b>${res >= 0 ? eur(res) : 'déficit de ' + eur(-res)}</b></td></tr>
   ${tmi != null ? `<tr><td>Impôt estimé (tranche de ${S.tmi} % et prélèvements sociaux de 17,2 %)</td><td class="num">${microOk ? impTxt(iM) : '—'}</td><td class="num">${impTxt(iR)}</td></tr>` : ''}</tbody></table>`;
-  const rowsR = [['2044, ligne 211', 'Loyers bruts encaissés (sans les charges)', R], ['2044, ligne 221', DCAT.gestion.l, cat('gestion')], ['2044, ligne 222', `Forfait de 20 € par logement (${n})`, forf],
+  const rowsR = [['2044, ligne 211', 'Loyers bruts encaissés (sans les charges)', R0], ['2044, ligne 212', 'Taxe foncière remboursée par le locataire du local commercial (dépense mise à sa charge par le bail)', tfR], ['2044, ligne 221', DCAT.gestion.l, cat('gestion')], ['2044, ligne 222', `Forfait de 20 € par ${hasCom ? 'bien loué' : 'logement'} (${n})`, forf],
     ['2044, ligne 223', DCAT.assur.l, cat('assur')], ['2044, ligne 224', DCAT.trav.l, cat('trav')], ['2044, ligne 227', 'Taxe foncière, sans la taxe d’ordures ménagères', cat('tf')],
-    ['2044, lignes 229 et 230', DCAT.copro.l, cat('copro')], ['2044, ligne 250', DCAT.int.l, I]].filter((x, i) => i === 0 || i === 2 || x[2] > 0);
+    ['2044, lignes 229 et 230', DCAT.copro.l, cat('copro')], ['2044, ligne 250', DCAT.int.l, I]].filter((x, i) => i === 0 || i === 3 || x[2] > 0);
   if (res >= 0) rowsR.push(['2042, case 4BA', 'Revenu foncier imposable', res]);
   else { rowsR.push(['2042, case 4BC', 'Déficit imputable sur le revenu global', g]); if (rep > 0) rowsR.push(['2042, case 4BB', 'Déficit reportable sur les revenus fonciers des 10 années suivantes', rep]); }
   const tbl = rows => `<table class="tbl stack"><thead><tr><th>Où</th><th>Quoi</th><th class="num">Montant</th></tr></thead><tbody>${rows.map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td><td class="num">${eur(r[2])}</td></tr>`).join('')}</tbody></table>`;
-  const tMicro = `<h3>À reporter avec le micro-foncier</h3>${tbl([['2042, case 4BE', 'Total des loyers hors charges encaissés, sans retirer l’abattement', R]])}`;
+  const tMicro = `<h3>À reporter avec le micro-foncier</h3>${tbl([['2042, case 4BE', `Total des loyers hors charges encaissés${tfR ? ', taxe foncière remboursée comprise' : ''}, sans retirer l’abattement`, R]])}`;
   const tReel = `<h3>À reporter avec le régime réel</h3>${tbl(rowsR)}<ul class="small"><li>Lignes 229 et 230 : l’outil compte la part des charges de copropriété restée à votre charge. Le formulaire procède en deux temps : les provisions versées au syndic dans l’année (ligne 229), puis l’année suivante une correction d’après le décompte réel (ligne 230). Reprenez les montants des appels de fonds et du relevé du syndic.</li><li>Déficit : imputable sur le revenu global jusqu’à 10 700 € par an, hors intérêts d’emprunt, à condition de continuer à louer jusqu’au 31 décembre de la troisième année qui suit.</li></ul>`;
   h += microOk && !reel ? tMicro + `<details><summary>Voir aussi le détail du régime réel</summary>${tReel}</details>` : tReel + (microOk ? `<details><summary>Voir aussi le micro-foncier</summary>${tMicro}</details>` : '');
+  if (tfR) h += `<p class="small">Taxe foncière des locaux commerciaux : l’outil suppose que le locataire vous a remboursé toute la taxe notée dans vos dépenses. Ce remboursement s’ajoute aux recettes (ligne 212) et la taxe se déduit (ligne 227).</p>`;
+  if (V.some(b => isCom(b.l) && b.l.tva)) h += `<p class="note">Locaux loués avec TVA : l’outil compte les loyers hors TVA, puisque la TVA encaissée est reversée à l’État. Faites vérifier ce point par votre comptable ou votre service des impôts.</p>`;
   return h + `<p class="small muted mb0" style="margin-top:12px">Si vous avez d’autres revenus fonciers (autres biens, parts de SCI), ils s’ajoutent à ces montants et comptent dans le seuil de 15 000 €. Vérifiez les numéros de lignes dans la notice de l’année.</p></section>`;
 }
 function meubleCard(M, y) {
@@ -1349,7 +1633,8 @@ function meubleCard(M, y) {
   <ul class="small mb0"><li>Micro-BIC : location meublée de longue durée, recettes jusqu’à 77 700 € par an (plafond des revenus 2025, à vérifier pour les années suivantes). Les meublés de tourisme suivent d’autres règles.</li><li>Les recettes comprennent les charges payées par le locataire.</li><li>Le régime réel du meublé (avec amortissement du logement et des meubles) peut réduire fortement l’impôt, mais il demande une comptabilité : voyez un comptable ou un centre de gestion agréé.</li></ul></section>`;
 }
 function socCard(SOC, y) {
-  return `<section class="card"><h2>Logements d’une société</h2><p>${SOC.map(b => esc(b.l.nom)).join(', ')} : ${SOC.length > 1 ? 'ces logements appartiennent' : 'ce logement appartient'} à une société. Ses revenus se déclarent sur la déclaration de la société (n° 2072 pour une SCI soumise à l’impôt sur le revenu), puis chaque associé reporte sa part. Voyez avec la personne qui tient les comptes de la société : voici les chiffres de ${y}.</p>
+  const allCom = SOC.every(b => isCom(b.l)), anyCom = SOC.some(b => isCom(b.l)), w = allCom ? ['Locaux', 'ces locaux appartiennent', 'ce local appartient'] : anyCom ? ['Biens', 'ces biens appartiennent', 'ce bien appartient'] : ['Logements', 'ces logements appartiennent', 'ce logement appartient'];
+  return `<section class="card"><h2>${w[0]} d’une société</h2><p>${SOC.map(b => esc(b.l.nom)).join(', ')} : ${SOC.length > 1 ? w[1] : w[2]} à une société. Ses revenus se déclarent sur la déclaration de la société (n° 2072 pour une SCI soumise à l’impôt sur le revenu), puis chaque associé reporte sa part. Voyez avec la personne qui tient les comptes de la société : voici les chiffres de ${y}.</p>
   <table class="tbl stack"><thead><tr><th>Logement</th><th class="num">Loyers hors charges</th><th class="num">Dépenses déductibles</th></tr></thead><tbody>${SOC.map(b => `<tr><td>${esc(b.l.nom)}</td><td class="num">${eur(b.hc)}</td><td class="num">${eur(b.ded)}</td></tr>`).join('')}</tbody></table></section>`;
 }
 function rentaCard(B, y) {
@@ -1364,6 +1649,7 @@ const impMemo = () => `<section class="card"><h2>Les règles en bref</h2><ul>
   <li><b>Régime réel</b> (formulaire 2044) : vous déduisez les dépenses réelles. Obligatoire au-delà de 15 000 €, sur option sinon ; l’option engage pour 3 ans.</li>
   <li><b>Déficit foncier</b> : imputable sur le revenu global jusqu’à 10 700 € par an (hors intérêts d’emprunt) ; le reste se reporte sur les revenus fonciers des 10 années suivantes.</li>
   <li><b>Location meublée</b> : micro-BIC avec un abattement de 50 %, sur la déclaration 2042-C-PRO.</li>
+  <li><b>Local commercial loué nu</b> : ses loyers sont des revenus fonciers, comme ceux d’un logement vide, et s’additionnent avec eux. Si le bail met la taxe foncière à la charge du locataire, son remboursement s’ajoute aux recettes (ligne 212 de la 2044).</li>
   <li>Ces calculs aident à préparer la déclaration ; ils ne remplacent pas la notice officielle. En cas de doute, votre centre des finances publiques répond gratuitement par la messagerie de votre espace sur impots.gouv.fr.</li></ul>
   <p class="src mb0">Sources : <a href="https://www.impots.gouv.fr/sites/default/files/formulaires/2044/2026/2044_5483.pdf" rel="noopener">formulaire 2044 (2026)</a> ; <a href="https://www.impots.gouv.fr/particulier/questions/comment-puis-je-deduire-les-provisions-pour-charges-de-mes-revenus-fonciers" rel="noopener">impots.gouv.fr, provisions pour charges</a> ; <a href="https://www.service-public.gouv.fr/particuliers/vosdroits/F32744" rel="noopener">service-public.fr, revenus d’une location meublée</a>. Vérifié le 7 décembre 2026.</p></section>`;
 function submitDep(form) {
@@ -1443,7 +1729,48 @@ function vMemo() {
   <p class="src">Sources : <a href="https://www.impots.gouv.fr/particulier/la-declaration-doccupation" rel="noopener">impots.gouv.fr, la déclaration d’occupation</a> ; <a href="https://www.impots.gouv.fr/sites/default/files/formulaires/2044/2026/2044_5483.pdf" rel="noopener">formulaire 2044</a> ; <a href="${sp}F32744" rel="noopener">location meublée</a>.</p>
   <h3 id="m-aide">Se faire aider gratuitement</h3><ul>
    <li>L’ADIL (agence départementale d’information sur le logement) conseille gratuitement propriétaires et locataires, par téléphone ou sur rendez-vous : <a href="https://www.anil.org" rel="noopener">anil.org</a>.</li>
-   <li>service-public.fr explique chaque règle et propose des modèles de lettres.</li></ul></section>`;
+   <li>service-public.fr explique chaque règle et propose des modèles de lettres.</li></ul></section>` + memoCom();
+}
+function memoCom() {
+  const lf = a => `https://www.legifrance.gouv.fr/codes/article_lc/${a}`;
+  return `<section class="card memo"><h2>Aide-mémoire des baux commerciaux</h2>
+  <p class="muted">Local loué à un commerçant, un artisan ou une entreprise (Code de commerce, articles L145-1 et suivants). Règles vérifiées le 7 décembre 2026. Pour un congé, un renouvellement ou un litige, faites-vous conseiller par un avocat ou un notaire : des consultations gratuites d’avocats existent dans les points-justice.</p>
+  <nav class="toc scroll" aria-label="Sommaire des baux commerciaux"><a href="#m-cdur">Durée et congé</a><a href="#m-cder">Bail dérogatoire</a><a href="#m-cidx">Loyer et indexation</a><a href="#m-cpay">Paiement</a><a href="#m-cch">Charges</a><a href="#m-cdg">Dépôt de garantie</a><a href="#m-cimp">Impayés</a></nav>
+  <h3 id="m-cdur">Durée, congé et renouvellement</h3><ul>
+   <li>Neuf ans au moins. Le locataire peut partir à la fin de chaque période de trois ans, en donnant congé au moins six mois avant, par lettre recommandée avec avis de réception ou par commissaire de justice, sauf si le bail l’exclut (bail de plus de neuf ans, bureaux, locaux de stockage…).</li>
+   <li>Pour mettre fin au bail à son terme, le propriétaire donne congé au moins six mois avant, par commissaire de justice, en le motivant : soit avec une offre de renouvellement (à un nouveau loyer), soit en refusant le renouvellement. Un refus oblige en principe à verser une indemnité d’éviction, qui peut être élevée (valeur du fonds de commerce).</li>
+   <li>Le locataire peut demander le renouvellement dans les six mois avant la fin du bail ; le propriétaire a trois mois pour répondre, faute de quoi il est réputé d’accord.</li>
+   <li>Sans congé ni demande, le bail continue par tacite prolongation ; un congé doit alors être donné au moins six mois à l’avance, pour le dernier jour d’un trimestre civil.</li>
+   <li>Au renouvellement, la hausse du loyer est plafonnée à la variation de l’indice, sauf changement notable des éléments de la valeur locative. Ce plafond ne joue plus si le bail a duré plus de douze ans par tacite prolongation.</li></ul>
+  <p class="src">Sources : <a href="${lf('LEGIARTI000037667139')}" rel="noopener">art. L145-4</a> ; <a href="${lf('LEGIARTI000031012840')}" rel="noopener">art. L145-9</a> ; <a href="${lf('LEGIARTI000031012837')}" rel="noopener">art. L145-10</a> ; <a href="${lf('LEGIARTI000006221741')}" rel="noopener">art. L145-14</a> ; <a href="${lf('LEGIARTI000029108759')}" rel="noopener">art. L145-34</a>.</p>
+  <h3 id="m-cder">Bail dérogatoire</h3><ul>
+   <li>Trois ans au plus en tout, renouvellements compris, à compter de la première entrée dans les lieux.</li>
+   <li>Si le locataire reste dans les lieux plus d’un mois après la fin sans opposition du propriétaire, un bail commercial de neuf ans s’applique automatiquement.</li></ul>
+  <p class="src">Source : Code de commerce, art. L145-5 (sur legifrance.gouv.fr).</p>
+  <h3 id="m-cidx">Loyer, indexation et révision</h3><ul>
+   <li>Clause d’indexation (ou « d’échelle mobile ») : le loyer suit chaque année l’indice prévu, à la hausse comme à la baisse ; une clause qui ne joue qu’à la hausse est réputée non écrite. Elle s’applique d’elle-même : les sommes non réclamées se perdent au bout de cinq ans.</li>
+   <li>Indices : ILC pour les commerces et l’artisanat, ILAT pour les bureaux et activités tertiaires, ICC dans les anciens baux. L’onglet Révision donne leurs valeurs depuis 2020.</li>
+   <li>Si l’indexation fait varier le loyer de plus d’un quart par rapport au loyer fixé au bail, chacun peut demander sa révision ; la hausse qui en résulte est limitée à 10 % par an.</li>
+   <li>Sans clause d’indexation, révision possible tous les trois ans, sur demande (lettre recommandée ou commissaire de justice), dans la limite de la variation de l’ILC ou de l’ILAT.</li>
+   <li>Depuis 2026, le bail peut limiter la variation annuelle de l’ILC, dans les mêmes proportions à la hausse et à la baisse (clause « tunnel »).</li>
+   <li>Entre le 2e trimestre 2022 et le 1er trimestre 2024, la hausse de l’ILC retenue pour les PME était plafonnée à 3,5 % par an : à garder en tête pour vérifier un loyer de cette période.</li></ul>
+  <p class="src">Sources : <a href="${lf('LEGIARTI000029108753')}" rel="noopener">art. L145-38</a> ; <a href="${lf('LEGIARTI000054137977')}" rel="noopener">art. L145-38-1</a> ; <a href="${lf('LEGIARTI000029108769')}" rel="noopener">art. L145-39</a> ; <a href="https://www.insee.fr/fr/statistiques/serie/001532540" rel="noopener">INSEE, ILC</a>.</p>
+  <h3 id="m-cpay">Paiement du loyer et quittances</h3><ul>
+   <li>Depuis le 28 mai 2026, le locataire d’un commerce de détail ou de gros, ou de services commerciaux ou artisanaux, peut demander à payer chaque mois au lieu de chaque trimestre, s’il n’a pas de retard de paiement ; même pour un bail en cours.</li>
+   <li>Avec l’option pour la TVA, le loyer et les charges sont augmentés de 20 %. La quittance doit alors aussi porter les mentions d’une facture si elle en tient lieu : voyez votre comptable.</li></ul>
+  <p class="src">Source : <a href="${lf('LEGIARTI000054137998')}" rel="noopener">art. L145-32-1</a>.</p>
+  <h3 id="m-cch">Charges, impôts et travaux</h3><ul>
+   <li>Le bail doit lister précisément les charges, impôts et taxes payés par le locataire. Les grosses réparations ne peuvent pas lui être demandées.</li>
+   <li>La taxe foncière n’est remboursable que si le bail le prévoit ; la taxe d’ordures ménagères, seulement s’il la cite expressément.</li>
+   <li>État récapitulatif annuel des charges au plus tard le 30 septembre de l’année suivante ; tous les trois ans, état des travaux prévus et faits, dans les deux mois de l’échéance.</li></ul>
+  <p class="src">Sources : <a href="${lf('LEGIARTI000029103688')}" rel="noopener">art. L145-40-2</a> ; <a href="${lf('LEGIARTI000029704677')}" rel="noopener">art. R145-35</a> ; <a href="${lf('LEGIARTI000029704640')}" rel="noopener">art. R145-36</a> ; <a href="${lf('LEGIARTI000029704642')}" rel="noopener">art. R145-37</a>.</p>
+  <h3 id="m-cdg">Dépôt de garantie</h3><ul>
+   <li>Bail conclu ou renouvelé depuis le 28 mai 2026 : un trimestre de loyer au plus, à rendre dans les trois mois qui suivent la remise des clés, déduction faite des sommes justifiées. Bail plus ancien : ce que prévoit le bail.</li></ul>
+  <p class="src">Source : <a href="https://www.legifrance.gouv.fr/jorf/article_jo/JORFARTI000054131669" rel="noopener">loi n° 2026-403 du 26 mai 2026, article 62</a>.</p>
+  <h3 id="m-cimp">Impayés</h3><ul>
+   <li>La clause résolutoire ne produit effet qu’un mois après un commandement de payer resté sans effet, délivré par commissaire de justice et qui mentionne ce délai.</li>
+   <li>Les loyers et charges se réclament sur cinq ans ; les actions fondées sur le statut des baux commerciaux, sur deux ans.</li></ul>
+  <p class="src mb0">Sources : Code de commerce, art. L145-41 ; <a href="${lf('LEGIARTI000006222196')}" rel="noopener">art. L145-60</a>.</p></section>`;
 }
 
 /* ---------- Sauvegarde ---------- */
@@ -1487,6 +1814,9 @@ document.addEventListener('click', async ev => {
   if (dlg.open && !['qdl', 'qprint', 'qcopy', 'copy'].includes(a)) closeDlg();
   if (a === 'add') { ui.edit = 'new'; go('logements'); }
   else if (a === 'addpdf') { ui.edit = 'new'; ui.pick = true; go('logements'); }
+  else if (a === 'addcom') { ui.edit = 'newcom'; go('logements'); }
+  else if (a === 'addcompdf') { ui.edit = 'newcom'; ui.pick = true; go('logements'); }
+  else if (a === 'bailcom') { if (BL.ctrl) return; ui.edit = 'newcom'; ui.rePdf = BL.file; go('logements'); }
   else if (a === 'bailpick') { const i = $('#bailF'); if (i) i.click(); }
   else if (a === 'bailstop') { if (BL.ctrl) BL.ctrl.abort(); }
   else if (a === 'bailia') bailIA();
@@ -1512,9 +1842,10 @@ document.addEventListener('click', async ev => {
   else if (a === 'revapply' && l) { const card = b.closest('[data-rev]'), g = k => card.querySelector(`[data-r="${k}"]`), r = revInfo(l);
     const av = num(g('av').value), nv = num(g('nv').value), lo = num(g('loyer').value), eff = g('eff').value;
     if (!(av > 0 && nv > 0 && lo > 0) || !pd(eff)) { toast('Complétez les deux indices, le loyer et la date.'); return; }
-    const nw = r2(lo * nv / av); changeTerms(l, eff, nw, termsAt(l, pd(eff)).charges, 'révision IRL');
+    const nw = r2(lo * nv / av); changeTerms(l, eff, nw, termsAt(l, pd(eff)).charges, isCom(l) ? (r.tri ? 'révision triennale' : 'indexation') : 'révision IRL');
     S.revs[l.id] = [...(S.revs[l.id] || []), iso(r.date)]; save(); render(); toast(`Nouveau loyer de ${eur(nw)} enregistré à partir du ${fd(pd(eff))}.`); }
-  else if (a === 'revskip' && l) { const r = revInfo(l); S.revs[l.id] = [...(S.revs[l.id] || []), iso(r.date)]; save(); render(); toast('Noté : pas de révision cette année.'); }
+  else if (a === 'revskip' && l) { const r = revInfo(l); S.revs[l.id] = [...(S.revs[l.id] || []), iso(r.date)]; save(); render(); toast(isCom(l) ? 'Noté.' : 'Noté : pas de révision cette année.'); }
+  else if (a === 'revundo' && l) { const r = revInfo(l); S.revs[l.id] = (S.revs[l.id] || []).filter(d => d !== iso(r.date)); ui.revFocus = l.id; save(); render(); }
   else if (a === 'chadd' || a === 'chdel') { chStore(); const k = ui.ch.id + '|' + ui.ch.y, R = S.regul[k] || { lignes: [], prov: null, envoye: '' };
     if (a === 'chadd') R.lignes.push({ l: '', m: null }); else R.lignes.splice(+b.dataset.i, 1);
     S.regul[k] = R; save(); render(); if (a === 'chadd') { const ins = $$('#chT [data-f=chl]'); if (ins.length) ins[ins.length - 1].focus(); } }
@@ -1551,6 +1882,7 @@ document.addEventListener('change', ev => { const t = ev.target, f = t.dataset.f
   if (t.id === 'bailF') { const f = t.files && t.files[0]; t.value = ''; return bailFile(f); }
   if (t.form && t.form.id === 'logForm') t.dataset.touched = '1';
   if (t.name === 'type' || t.name === 'bailleurType') autoDuree(t.form);
+  if (t.name === 'periode' && t.form) $$('[data-per]', t.form).forEach(x => { x.textContent = perTxt(t.value); });
   if (!f) return;
   if (f === 'du' || f === 'recu' || f === 'date') payChange(t);
   else if (f === 'chsel') { ui.ch.id = t.value; render(); }
