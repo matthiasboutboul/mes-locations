@@ -980,7 +980,7 @@ function applyBail(form, r, out) {
   const isNew = !form.dataset.id, E = form.elements, filled = [], diffs = [];
   $$('.frombail', form).forEach(x => x.classList.remove('frombail')); $$('.bailnote', form).forEach(x => x.remove());
   const comF = form.dataset.nature === 'commercial';
-  if (r.kind === 'manuscrit') return comF ? bErr(MANU) : bManu();
+  if (r.kind === 'manuscrit') return bManu();
   if (r.kind === 'vide' || r.kind === 'pasbail') return bErr(r.kind === 'vide' ? 'Aucun texte n’a pu être lu dans ce PDF (pages blanches, ou scan illisible). Remplissez les cases à la main.' : 'Ce document ne ressemble pas à un bail : aucune case n’a été remplie.');
   // Un bail commercial lu depuis la fiche d'un logement, ou l'inverse : on ne remplit rien, on propose la bonne fiche.
   if (!comF && r.kind === 'commercial') return bailUI('res', `<p class="note warn" role="alert" tabindex="-1">Ce document est un bail commercial (Code de commerce) : aucune case de cette fiche de logement n’a été remplie.${isNew ? ' Créez plutôt la fiche d’un local commercial : l’outil y lira ce bail.' : ''}</p><div class="btns">${isNew ? '<button type="button" class="btn sm" data-act="bailcom">Créer un local commercial avec ce bail</button>' : ''}<button type="button" class="btn sm line" data-act="bailpick">Choisir un autre fichier</button></div>`);
@@ -1072,9 +1072,8 @@ Exemple de réponse : {"loyer": {"v": 650, "page": 2, "lu": "six cent cinquante 
 Texte des pages tapées à la machine du même bail, à utiliser aussi :
 ${typed}` : ''}`;
 }
-function bFromIA(j, numPages) {
-  const F = {}, W = [];
-  if (!j || typeof j !== 'object' || Array.isArray(j)) return { kind: 'habitation', fields: F, warn: W };
+// Outils communs pour reprendre la réponse JSON de Claude, case par case.
+function iaKit(j, numPages, F) {
   const get = k => { const o = j[k]; if (o == null) return null; if (typeof o !== 'object') return { v: o }; return o.v == null || o.v === '' ? null : o; };
   const put = (k, v, o, extra) => {
     if (v == null || v === '' || (typeof v === 'number' && !isFinite(v))) return;
@@ -1085,6 +1084,26 @@ function bFromIA(j, numPages) {
   const amt = (k, lo, hi) => { const o = get(k); if (!o) return; const n = typeof o.v === 'number' ? o.v : num(String(o.v)); if (!isNaN(n) && n >= lo && n <= hi) put(k, Math.round(n * 100) / 100, o); };
   const one = (k, vals) => { const o = get(k); if (o && vals.includes(String(o.v))) put(k, String(o.v), o); };
   const int = (k, lo, hi) => { const o = get(k); const n = o ? parseInt(o.v, 10) : NaN; if (n >= lo && n <= hi) put(k, n, o); };
+  const bool = k => { const o = get(k); if (o && typeof o.v === 'boolean') put(k, o.v, o); };
+  return { get, put, str, amt, one, int, bool };
+}
+// Date de révision « JJ/MM » ou « anniversaire » lue par Claude.
+function iaRevDate(rv, F, put) {
+  const m = /^(\d{1,2})\s*[\/.-]\s*(\d{1,2})$/.exec(String(rv.v).trim());
+  if (!m) return !!/anniv/i.test(String(rv.v));
+  const d = +m[1], mo = +m[2] - 1, base = F.debut ? pd(F.debut.v) : today();
+  if (d >= 1 && d <= 31 && mo >= 0 && mo <= 11) {
+    let dt = new Date(base.getFullYear(), mo, Math.min(d, new Date(base.getFullYear(), mo + 1, 0).getDate()));
+    if (F.debut && dt.getMonth() === base.getMonth() && dt.getDate() === base.getDate()) dt = null;
+    else if (dt <= base) dt.setFullYear(dt.getFullYear() + 1);
+    if (dt) put('revDate', iso(dt), rv);
+  }
+  return true;
+}
+function bFromIA(j, numPages) {
+  const F = {}, W = [];
+  if (!j || typeof j !== 'object' || Array.isArray(j)) return { kind: 'habitation', fields: F, warn: W };
+  const { get, put, str, amt, one, int } = iaKit(j, numPages, F);
   str('adresse'); one('type', ['vide', 'meuble']); str('bailleur', 120); str('bailleurAdr'); one('bailleurType', ['physique', 'sci', 'societe']);
   str('locataire', 120); str('contact', 80);
   { const o = get('debut'); const d = o && pd(String(o.v)); if (d && d.getFullYear() >= 1970 && d <= new Date(today().getFullYear() + 2, 0, 1)) put('debut', String(o.v), o); }
@@ -1096,19 +1115,7 @@ function bFromIA(j, numPages) {
   { const o = get('copro'); if (o && typeof o.v === 'boolean') put('copro', o.v, o); }
   str('ville', 60);
   const rv = get('revision');
-  if (rv) {
-    const m = /^(\d{1,2})\s*[\/.-]\s*(\d{1,2})$/.exec(String(rv.v).trim());
-    if (m || /anniv/i.test(String(rv.v))) put('clause', true, rv);
-    if (m) {
-      const d = +m[1], mo = +m[2] - 1, base = F.debut ? pd(F.debut.v) : today();
-      if (d >= 1 && d <= 31 && mo >= 0 && mo <= 11) {
-        let dt = new Date(base.getFullYear(), mo, Math.min(d, new Date(base.getFullYear(), mo + 1, 0).getDate()));
-        if (F.debut && dt.getMonth() === base.getMonth() && dt.getDate() === base.getDate()) dt = null;
-        else if (dt <= base) dt.setFullYear(dt.getFullYear() + 1);
-        if (dt) put('revDate', iso(dt), rv);
-      }
-    }
-  }
+  if (rv && /^(\d{1,2})\s*[\/.-]\s*(\d{1,2})$|anniv/i.test(String(rv.v).trim())) { put('clause', true, rv); iaRevDate(rv, F, put); }
   if (F.adresse) {
     const cp = /\b(\d{5})\b/.exec(F.adresse.v);
     if (cp) F.zone = { v: /^20/.test(cp[1]) ? 'corse' : /^9[78]/.test(cp[1]) ? 'dom' : 'metro', page: F.adresse.page, ex: F.adresse.ex, how: 'deduit', note: 'd’après le code postal' };
@@ -1121,6 +1128,76 @@ function bFromIA(j, numPages) {
   if (F.loyer && notes.length) F.loyer.note = [F.loyer.note, ...notes].filter(Boolean).join(' ; ');
   if (F.depot && F.loyer && F.depot.v > F.loyer.v * 2.05) W.push(`Le dépôt de garantie lu (${eur(F.depot.v)}) dépasse deux mois de loyer : vérifiez le montant.`);
   return { kind: 'habitation', fields: F, warn: W };
+}
+// Bail commercial rempli à la main, lu par Claude.
+function bFromIACom(j, numPages) {
+  const F = {}, W = [];
+  if (!j || typeof j !== 'object' || Array.isArray(j)) return { kind: 'commercial', com: true, fields: F, warn: W };
+  const { get, put, str, amt, one, int, bool } = iaKit(j, numPages, F);
+  str('adresse'); str('activite', 90); str('bailleur', 120); str('bailleurAdr'); one('bailleurType', ['physique', 'sci', 'societe']);
+  str('locataire', 120); str('contact', 80);
+  { const o = get('debut'); const d = o && pd(String(o.v)); if (d && d.getFullYear() >= 1970 && d <= new Date(today().getFullYear() + 2, 0, 1)) put('debut', String(o.v), o); }
+  { const o = get('duree'); const n = o ? +o.v : 0; if ([108, 120, 144, 12, 24, 36].includes(n)) put('duree', n, o);
+    else if (n > 0) W.push(`Claude a lu une durée de ${n} mois : choisissez la durée la plus proche à la main.`); }
+  one('periode', ['mois', 'trimestre']);
+  // Le loyer et les charges sont ramenés à la période de paiement (« par » : an, trimestre ou mois).
+  const M = { an: 12, trimestre: 3, mois: 1 };
+  for (const [k, lo, hi] of [['loyer', 50, 3000000], ['charges', 0, 1000000]]) {
+    const o = get(k); if (!o) continue; const n = typeof o.v === 'number' ? o.v : num(String(o.v)); if (isNaN(n) || n < lo || n > hi) continue;
+    const src = M[o.par] || 0;
+    if (!F.periode) F.periode = { v: src === 1 ? 'mois' : 'trimestre', page: Math.max(1, parseInt(o.page, 10) || 1), ex: String(o.lu || '…').slice(0, 140), how: 'deduit', note: 'le bail ne dit pas clairement la période de paiement : vérifiez' };
+    const p2 = F.periode.v === 'mois' ? 1 : 3, v = src ? Math.round(n * p2 / src * 100) / 100 : n;
+    const notes = [o.doute === true ? 'écriture difficile à lire : vérifiez' : '', src && src !== p2 ? `${src === 12 ? 'montant annuel' : src === 3 ? 'montant trimestriel' : 'montant mensuel'} de ${eur(n)}, ramené ${p2 === 3 ? 'au trimestre' : 'au mois'}` : '', !src ? 'le bail ne dit pas si ce montant est annuel, trimestriel ou mensuel : vérifiez' : ''];
+    put(k, v, o, { note: notes.filter(Boolean).join(' ; ') });
+  }
+  one('chargesMode', ['provision', 'forfait']); amt('depot', 0, 3000000); int('jour', 1, 31);
+  bool('tva'); bool('tfLoc'); bool('copro');
+  one('indice', ['ILC', 'ILAT', 'ICC']); one('indexation', ['annuelle', 'triennale']); int('trim', 1, 4); int('idxAn', 2000, today().getFullYear());
+  const rv = get('revision'); if (rv) iaRevDate(rv, F, put);
+  str('ville', 60);
+  { const o = get('hausseSeulement'); if (o && o.v === true) W.push(`Le bail prévoit que l’indexation ne joue qu’à la hausse (page ${parseInt(o.page, 10) || 1}). Les tribunaux jugent cette stipulation non écrite (Cass. 3e civ., 14 janvier 2016) : si l’indice baisse, le loyer baisse aussi.`); }
+  if (F.adresse) {
+    const sm = /(?:^|[\s,])((?:rue|avenue|boulevard|bd|all[ée]e|chemin|impasse|place|route|quai|cours|square|r[ée]sidence)\b[^,\d\n]{2,45})/i.exec(F.adresse.v);
+    const act = F.activite ? F.activite.v.split(/,| et | ou /)[0].trim() : '';
+    if (sm) { const st = sm[1].trim(), nom = act && act.length <= 24 ? act + ' ' + st : 'Local ' + st; F.nom = { v: (nom[0].toUpperCase() + nom.slice(1)).slice(0, 60), page: F.adresse.page, ex: F.adresse.ex, how: 'deduit', note: 'proposé d’après l’adresse : modifiez-le à votre goût' }; }
+  }
+  if (F.loyer && F.debut && (today() - pd(F.debut.v)) / 864e5 > 395) F.loyer.note = [F.loyer.note, `loyer à la signature, en ${pd(F.debut.v).getFullYear()} : s’il a été indexé depuis, indiquez le loyer actuel`].filter(Boolean).join(' ; ');
+  return { kind: 'commercial', com: true, fields: F, warn: W };
+}
+function bPromptCom(desc, typed) {
+  return `Tu lis un bail commercial français (Code de commerce), imprimé puis rempli à la main, et scanné. Les images sont, dans l'ordre : ${desc.join(', ')}.
+Relève les renseignements ci-dessous tels qu'ils sont écrits dans le bail, écriture manuscrite comprise. Ne devine pas : si une case est vide, rayée ou illisible, mets null. Tiens compte des mentions rayées et des cases cochées. Un montant écrit en lettres et en chiffres : si les deux ne concordent pas, préfère les lettres et mets "doute": true.
+Réponds uniquement par un objet JSON. Pour chaque renseignement trouvé : {"v": valeur, "page": numéro de la page, "lu": "le passage tel qu'il est écrit, 80 caractères au plus", "doute": true si l'écriture est difficile à lire, sinon false}.
+Clés et valeurs :
+- adresse : adresse du local loué (numéro, rue, code postal, ville), texte
+- activite : activité autorisée dans les locaux (la « destination »), texte court
+- bailleur : nom du bailleur (personne ou société), texte
+- bailleurAdr : adresse du bailleur, texte
+- bailleurType : "physique" (une personne), "sci" (une SCI) ou "societe" (une autre société)
+- locataire : nom du preneur (société ou commerçant), texte
+- contact : téléphone ou e-mail du preneur, texte
+- debut : date de prise d'effet du bail, "AAAA-MM-JJ"
+- duree : durée du bail en mois, nombre (108 pour 9 ans, 120 pour 10 ans, 144 pour 12 ans ; pour un bail dérogatoire : 12, 24 ou 36)
+- periode : "mois" si le loyer se paie chaque mois, "trimestre" s'il se paie chaque trimestre
+- loyer : loyer hors charges et hors TVA, nombre, avec en plus "par": "an", "trimestre" ou "mois" selon ce qu'écrit le bail
+- charges : provision ou forfait pour charges, hors TVA, nombre, avec en plus "par": "an", "trimestre" ou "mois"
+- chargesMode : "provision" ou "forfait"
+- depot : dépôt de garantie en euros, nombre
+- jour : jour du mois (ou du premier mois du trimestre) où le loyer se paie, nombre de 1 à 31
+- tva : true si le loyer est soumis à la TVA, false si le bail dit qu'il ne l'est pas
+- tfLoc : true si le bail met la taxe foncière à la charge du preneur, false s'il la laisse au bailleur
+- indice : indice d'indexation, "ILC", "ILAT" ou "ICC"
+- indexation : "annuelle" si le bail prévoit une indexation chaque année (clause d'échelle mobile), "triennale" s'il ne prévoit qu'une révision tous les trois ans
+- trim : trimestre de l'indice de base, nombre de 1 à 4
+- idxAn : année de l'indice de base, nombre
+- revision : date de l'indexation annuelle, "JJ/MM", ou "anniversaire" si c'est à la date anniversaire du bail
+- hausseSeulement : true si le bail dit que l'indexation ne joue qu'à la hausse, sinon false
+- copro : true si le local est dans un immeuble en copropriété
+- ville : ville où le bail a été signé (« Fait à … »), texte
+Exemple de réponse : {"loyer": {"v": 18000, "par": "an", "page": 2, "lu": "dix-huit mille euros (18 000 €) par an", "doute": false}, "indice": {"v": "ILC", "page": 3, "lu": "indice des loyers commerciaux", "doute": false}, "dpe": null}${typed ? `
+
+Texte des pages tapées à la machine du même bail, à utiliser aussi :
+${typed}` : ''}`;
 }
 async function bailIA() {
   const form = $('#logForm'), file = BL.file; if (!form || !file || BL.ctrl) return;
@@ -1142,10 +1219,11 @@ async function bailIA() {
     if (ctrl.signal.aborted) throw { code: 'cancelled' };
     t.textContent = 'Claude lit l’écriture du bail…';
     hint.textContent = 'Comptez en général une à deux minutes. La première fois, Claude vous demande l’autorisation : répondez dans la fenêtre qui s’ouvre.';
-    const j = await ia.s.json(bPrompt(desc, typed), { images: imgs, signal: ctrl.signal });
+    const com = form.dataset.nature === 'commercial';
+    const j = await ia.s.json((com ? bPromptCom : bPrompt)(desc, typed), { images: imgs, signal: ctrl.signal });
     if (ctrl.signal.aborted || !document.body.contains(form)) return;
     const lastSent = Math.max(...sent), partial = out.images.length > pages.length || out.truncated ? lastSent : 0;
-    applyBail(form, bFromIA(j, out.numPages), { unreadPages: [], ocrPages: [], ocrFailed: false, truncated: false, numPages: out.numPages, ia: true, iaPartial: partial });
+    applyBail(form, (com ? bFromIACom : bFromIA)(j, out.numPages), { unreadPages: [], ocrPages: [], ocrFailed: false, truncated: false, numPages: out.numPages, ia: true, iaPartial: partial });
   } catch (e) {
     if (!document.body.contains(form)) return;
     const c = e && (e.code || (e.name === 'AbortError' ? 'cancelled' : ''));
@@ -1621,7 +1699,7 @@ function videCard(V, y) {
   const tReel = `<h3>À reporter avec le régime réel</h3>${tbl(rowsR)}<ul class="small"><li>Lignes 229 et 230 : l’outil compte la part des charges de copropriété restée à votre charge. Le formulaire procède en deux temps : les provisions versées au syndic dans l’année (ligne 229), puis l’année suivante une correction d’après le décompte réel (ligne 230). Reprenez les montants des appels de fonds et du relevé du syndic.</li><li>Déficit : imputable sur le revenu global jusqu’à 10 700 € par an, hors intérêts d’emprunt, à condition de continuer à louer jusqu’au 31 décembre de la troisième année qui suit.</li></ul>`;
   h += microOk && !reel ? tMicro + `<details><summary>Voir aussi le détail du régime réel</summary>${tReel}</details>` : tReel + (microOk ? `<details><summary>Voir aussi le micro-foncier</summary>${tMicro}</details>` : '');
   if (tfR) h += `<p class="small">Taxe foncière des locaux commerciaux : l’outil suppose que le locataire vous a remboursé toute la taxe notée dans vos dépenses. Ce remboursement s’ajoute aux recettes (ligne 212) et la taxe se déduit (ligne 227).</p>`;
-  if (V.some(b => isCom(b.l) && b.l.tva)) h += `<p class="note">Locaux loués avec TVA : l’outil compte les loyers hors TVA, puisque la TVA encaissée est reversée à l’État. Faites vérifier ce point par votre comptable ou votre service des impôts.</p>`;
+  if (V.some(b => isCom(b.l) && b.l.tva)) h += `<p class="note">Locaux loués avec TVA : les loyers et les dépenses de ces locaux se déclarent hors TVA. L’outil retire donc la TVA des loyers encaissés ; notez les dépenses de ces locaux hors TVA, puisque la TVA payée se récupère sur la déclaration de TVA. Source : <a href="https://bofip.impots.gouv.fr/bofip/5806-PGP.html/identifiant=BOI-RFPI-BASE-20-50-20200506" rel="noopener">BOFiP, BOI-RFPI-BASE-20-50</a>.</p>`;
   return h + `<p class="small muted mb0" style="margin-top:12px">Si vous avez d’autres revenus fonciers (autres biens, parts de SCI), ils s’ajoutent à ces montants et comptent dans le seuil de 15 000 €. Vérifiez les numéros de lignes dans la notice de l’année.</p></section>`;
 }
 function meubleCard(M, y) {
