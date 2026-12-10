@@ -144,6 +144,7 @@ legend{font-weight:700;font-size:18px;padding:0 6px}
 .toc{display:flex;gap:8px;padding-bottom:6px;margin-bottom:6px}
 .toc a{flex:none;padding:8px 12px;border:1.5px solid var(--line);border-radius:999px;text-decoration:none;font-weight:700;font-size:15px;min-height:40px;display:inline-flex;align-items:center}
 .src{font-size:15px;color:var(--muted)}
+.mk{border-top:1px solid var(--line);margin-top:16px;padding-top:12px}.mk h4{margin:0 0 6px;font-size:17px}.mk ul{margin:8px 0;padding-left:20px}.mk li{margin-bottom:6px}
 details>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 dialog{border:0;border-radius:16px;padding:0;width:min(760px,94vw);max-width:94vw;background:var(--paper);color:var(--ink);box-shadow:0 24px 70px rgba(0,0,0,.35)}
@@ -279,7 +280,7 @@ const newLog = (p, com) => ({ id: uid(), nature: com ? 'commercial' : 'habitatio
   bailleurType: p ? p.bailleurType : 'physique', bailleur: p ? p.bailleur : '', bailleurAdr: p ? p.bailleurAdr : '', ville: p ? p.ville : '',
   locataire: '', contact: '', debut: '', duree: com ? 108 : 36, loyer: 0, charges: 0, chargesMode: 'provision', jour: 1, depot: 0,
   clause: true, trim: 0, revDate: '', sortie: '', edl: '', depotRendu: '', notes: '', histo: [], anciens: [], exemple: false,
-  chauffage: '', assurLoc: '', chaudDate: '', dpeDate: '', elecDate: '', gazDate: '', pnoEch: '', prix: 0,
+  chauffage: '', assurLoc: '', chaudDate: '', dpeDate: '', elecDate: '', gazDate: '', pnoEch: '', prix: 0, surface: 0, pieces: 0, bien: '',
   activite: '', periode: com ? 'trimestre' : 'mois', tva: false, indice: 'ILC', indexation: 'annuelle', idxAn: 0, tfLoc: false });
 const DCAT = {
   tf: { l: 'Taxe foncière', ligne: '227', h: 'Le montant de l’avis de taxe foncière, moins la taxe d’enlèvement des ordures ménagères : celle-ci, vous la récupérez auprès du locataire dans les charges.' },
@@ -298,7 +299,8 @@ function norm(o) {
   s.logements = s.logements.filter(l => l && typeof l === 'object' && l.id).map(l => Object.assign(newLog(), l));
   for (const l of s.logements) {
     if (!Array.isArray(l.histo)) l.histo = []; if (!Array.isArray(l.anciens)) l.anciens = [];
-    for (const k of ['loyer', 'charges', 'depot', 'jour', 'duree', 'trim', 'prix', 'idxAn']) l[k] = +l[k] || 0;
+    for (const k of ['loyer', 'charges', 'depot', 'jour', 'duree', 'trim', 'prix', 'idxAn', 'surface', 'pieces']) l[k] = +l[k] || 0;
+    l.surface = l.surface > 0 ? r2(l.surface) : 0; l.pieces = Math.min(6, Math.max(0, Math.round(l.pieces))); l.bien = l.bien === 'maison' || l.bien === 'appartement' ? l.bien : '';
     l.nature = l.nature === 'commercial' ? 'commercial' : 'habitation';
     if (!l.jour) l.jour = 1; if (!l.duree) l.duree = l.nature === 'commercial' ? 108 : 36;
     l.periode = l.nature === 'commercial' && l.periode === 'trimestre' ? 'trimestre' : 'mois';
@@ -459,6 +461,7 @@ function demo() {
   const b = Object.assign(newLog(), owner, { id: 'exB', exemple: true, nom: 'Studio meublé place du Marché', adresse: '3 place du Marché, 37000 Tours',
     type: 'meuble', dpe: 'F', locataire: 'Lucas Moreau', debut: '2025-09-01', duree: 12, loyer: 480, charges: 40, chargesMode: 'forfait', jour: 1,
     depot: 960, clause: true, trim: 2, histo: [{ depuis: '2025-09-01', loyer: 480, charges: 40, motif: 'bail' }] });
+  Object.assign(a, { bien: 'appartement', pieces: 2, surface: 48 }); Object.assign(b, { bien: 'appartement', pieces: 1, surface: 24 });
   Object.assign(a, { chauffage: 'chaudiere', chaudDate: '2025-11-20', assurLoc: '2026-03-02', dpeDate: '2021-10-14', pnoEch: '2025-01-01', prix: 168000 });
   Object.assign(b, { chauffage: 'elec', assurLoc: '2025-09-01', dpeDate: '2023-02-08', elecDate: '2019-06-12', prix: 92000 });
   let n = 0; const dp = (log, date, cat, label, m) => s.dep.push({ id: 'exD' + (++n), log, date, cat, label, m });
@@ -691,6 +694,7 @@ function vLogements() {
   if (!S.logements.length) return h + emptyCard();
   const H = S.logements.filter(l => !isCom(l)), C = S.logements.filter(isCom);
   h += H.length ? H.map(lcard).join('') : '<p class="muted">Aucun logement d’habitation pour l’instant.</p>';
+  if (!LCM.d && !LCM.err && H.some(l => l.surface > 0)) setTimeout(marcheLoad, 0);
   h += `<div class="lhead" style="margin-top:30px"><h2>Mes locaux commerciaux</h2><div class="btns" style="margin:0"><button class="btn" data-act="addcom">Ajouter un local commercial</button><button class="btn line" data-act="addcompdf">Ajouter avec le bail (PDF)</button></div></div>`;
   return h + (C.length ? C.map(lcardCom).join('') : `<section class="card"><p class="mb0">Une boutique, un bureau ou un atelier loué à un commerçant, un artisan ou une entreprise se gère ici. L’outil suit les loyers (au mois ou au trimestre, avec ou sans TVA), l’indexation sur l’ILC, l’ILAT ou l’ICC, et les dates du bail commercial : échéances de trois ans, fin du bail, charges.</p></section>`);
 }
@@ -723,6 +727,82 @@ function lcardCom(l) {
   <dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
   ${w.length ? `<ul class="warns">${w.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${l.notes ? `<p class="small"><b>Notes :</b> ${esc(l.notes)}</p>` : ''}</article>`;
 }
+/* ---------- Loyer comparé à la commune : carte des loyers 2025 (ANIL), chargée seulement quand une fiche a sa surface ----------
+   Loyers d'annonce de logements vides, charges comprises, en €/m², pour un bien type. Comparaison indicative :
+   elle ne sert pas de « références » pour réévaluer un loyer, et la loi limite les hausses (rappels affichés). */
+const LCM = { p: null, d: null, err: false, rows: null, byCode: null, byName: null };
+const MKT = ['app', 'app12', 'app3', 'mai'];
+const MKLAB = { app: 'appartement', app12: 'appartement de 1 ou 2 pièces', app3: 'appartement de 3 pièces ou plus', mai: 'maison' };
+const MKPOS = { bas: 'nettement en dessous', sous: 'un peu en dessous', egal: 'proche', sur: 'un peu au-dessus', haut: 'nettement au-dessus' };
+const nkey = x => String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/œ/g, 'oe').replace(/['’\-]/g, ' ')
+  .replace(/\bst\b/g, 'saint').replace(/\bste\b/g, 'sainte').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+const loadLoyers = () => LCM.p || (LCM.p = (window.LOYERS_COMMUNES ? Promise.resolve() : loadJs('js/loyers-communes.js')).then(() => {
+  const d = window.LOYERS_COMMUNES; if (!d || typeof d.communes !== 'string') throw new Error('loyers');
+  LCM.rows = d.communes.split('\n'); LCM.byCode = new Map(); LCM.byName = new Map();
+  LCM.rows.forEach((r, i) => { const p = r.split('|', 3), k = nkey(p[1]); LCM.byCode.set(p[0], i); const a = LCM.byName.get(k); if (a) a.push(i); else LCM.byName.set(k, [i]); });
+  LCM.d = d; LCM.err = false;
+}).catch(e => { LCM.p = null; throw e; }));
+function marcheLoad() {
+  const upd = () => $$('[data-mk]').forEach(x => { const l = S.logements.find(y => y.id === x.dataset.mk); if (!l) return; const t = document.createElement('div'); t.innerHTML = marcheBlock(l); const n = t.firstElementChild; if (n) { x.replaceWith(n); typo(n); } });
+  loadLoyers().then(upd, () => { LCM.err = true; upd(); });
+}
+// Commune d'après la fin de l'adresse (« 37000 Tours ») ; Paris, Lyon et Marseille par arrondissement.
+function communeDe(adr) {
+  const a = String(adr || '').replace(/\bcedex\b.*$/i, ''), all = [...a.matchAll(/\b(\d{5})\s+([^\d,\n]{2,60})/g)], m = all[all.length - 1];
+  if (!m) return null;
+  const cp = m[1], n = +cp, nom = m[2].replace(/\s+france\s*$/i, '').trim(); let code = null;
+  if ((n >= 75001 && n <= 75020) || n === 75116) code = '751' + String(n === 75116 ? 16 : n - 75000).padStart(2, '0');
+  else if (n >= 69001 && n <= 69009) code = '6938' + (n - 69000);
+  else if (n >= 13001 && n <= 13016) code = '132' + String(n - 13000).padStart(2, '0');
+  if (code && LCM.byCode.has(code)) return LCM.rows[LCM.byCode.get(code)];
+  const dep = cp.startsWith('97') ? cp.slice(0, 3) : cp.startsWith('20') ? (n < 20200 ? '2A' : '2B') : cp.slice(0, 2);
+  const c = LCM.byName.get(nkey(nom)) || [], same = c.filter(i => LCM.rows[i].split('|')[2] === dep);
+  return same.length === 1 ? LCM.rows[same[0]] : !same.length && c.length === 1 ? LCM.rows[c[0]] : null;
+}
+function marcheInfo(l) {
+  if (isCom(l)) return null;
+  const bien = l.bien || (l.copro ? 'appartement' : ''), need = [];
+  if (!(l.surface > 0)) need.push('la surface habitable');
+  if (!bien) need.push('s’il s’agit d’un appartement ou d’une maison');
+  if (!/\b\d{5}\s+\D/.test(l.adresse || '')) need.push('l’adresse avec le code postal et la commune');
+  if (need.length) return { need };
+  if (!LCM.d) return { wait: true };
+  const row = communeDe(l.adresse); if (!row) return { nocom: true };
+  const p = row.split('|'), k = bien === 'maison' ? 'mai' : l.pieces >= 3 ? 'app3' : l.pieces >= 1 ? 'app12' : 'app', i = MKT.indexOf(k);
+  const [pred, lwr, upr, r2a] = LCM.d.tables[k][+p[3 + i]], obs = +p[7 + i];
+  const cur = termsAt(l, today()), cc = r2(cur.loyer + cur.charges), m2 = cc / l.surface;
+  const pos = m2 < lwr ? 'bas' : m2 < pred * 0.95 ? 'sous' : m2 <= pred * 1.05 ? 'egal' : m2 <= upr ? 'sur' : 'haut';
+  return { nom: p[1], k, pred, lwr, upr, r2a, obs, cc, m2, pos, ref: LCM.d.ref[k], bien };
+}
+function marcheBlock(l) {
+  const r = marcheInfo(l); if (!r) return '';
+  const id = esc(l.id), m2f = v => nf2.format(v) + ' €/m²', sf = String(l.surface).replace('.', ',');
+  let h = `<div class="mk" data-mk="${id}"><h4>Loyer comparé à la commune</h4>`;
+  if (r.need) return h + `<p class="small mb0">Pour comparer ce loyer aux loyers d’annonce de la commune, indiquez dans la fiche ${r.need.join(', ')}.</p></div>`;
+  if (r.wait) return h + (LCM.err ? `<p class="small mb0">Les loyers de la commune n’ont pas pu être chargés. <button class="btn sm line" data-act="marche">Réessayer</button></p></div>` : '<p class="small muted mb0">Chargement des loyers de la commune…</p></div>');
+  if (r.nocom) return h + '<p class="small mb0">Commune non reconnue : vérifiez que l’adresse se termine par le code postal et le nom de la commune, par exemple « 37000 Tours ».</p></div>';
+  h += `<p class="mb0"><b>Votre loyer est ${MKPOS[r.pos]} des loyers d’annonce de ${esc(r.nom)}.</b></p>
+  <dl class="facts"><div><dt>Votre loyer, charges comprises</dt><dd>${eur(r.cc)} pour ${sf} m², soit ${m2f(r.m2)}</dd></div>
+  <div><dt>Annonces à ${esc(r.nom)} : ${MKLAB[r.k]}</dt><dd>${m2f(r.pred)}, soit environ ${eurS(Math.round(r.pred * l.surface))} par mois pour ${sf} m²</dd></div>
+  <div><dt>Fourchette des annonces</dt><dd>de ${m2f(r.lwr)} à ${m2f(r.upr)}</dd></div></dl>`;
+  const nb = [];
+  if (r.obs < 30) nb.push(`Peu d’annonces dans cette commune (${r.obs}) : l’estimation s’appuie aussi sur des communes voisines comparables. Elle reste approximative.`);
+  else if (r.r2a < 0.5 || r.upr > 2 * r.lwr) nb.push('Estimation peu précise pour cette commune : la fourchette est large.');
+  if (l.surface < r.ref * 0.6 || l.surface > r.ref * 1.6) nb.push(`La carte est calculée pour un ${MKLAB[r.k]} type de ${r.ref} m². Le loyer au m² varie avec la taille : la comparaison est moins précise pour ${sf} m².`);
+  if (r.k === 'app') nb.push('Indiquez le nombre de pièces dans la fiche pour une comparaison plus juste.');
+  if (l.type === 'meuble') nb.push('La carte ne concerne que les logements vides : pour un meublé, c’est seulement un ordre d’idée.');
+  if (nb.length) h += `<ul class="small">${nb.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
+  const loi = ['Pendant le bail, le loyer ne change que par la révision annuelle prévue au bail (indice IRL).',
+    'Au renouvellement du bail, une hausse n’est possible que si le loyer est manifestement sous-évalué. Il faut la proposer au moins 6 mois avant la fin du bail, avec des loyers de logements comparables du voisinage : 3 au moins, 6 dans les agglomérations de plus d’un million d’habitants. Elle s’applique par étapes, sur 3 ou 6 ans. En zone tendue, elle est en principe limitée à la moitié de l’écart. La carte des loyers ne remplace pas ces références.',
+    'Au changement de locataire, le loyer est libre, sauf en zone tendue : si le logement a été loué dans les 18 derniers mois, le nouveau loyer ne peut pas dépasser l’ancien, sauf travaux importants ou loyer manifestement sous-évalué.'];
+  if (l.encadre) loi.push('Votre commune encadre aussi le niveau des loyers : le loyer de base ne doit pas dépasser le loyer de référence majoré.');
+  if (l.dpe === 'F' || l.dpe === 'G') loi.unshift(`Logement classé ${l.dpe} : aucune hausse n’est possible, ni au renouvellement ni au changement de locataire.`);
+  loi.push('Baisser le loyer pour louer plus vite : en zone tendue, ce loyer plus bas deviendra le plafond pour le locataire suivant.');
+  loi.push('Pour savoir si votre commune est en zone tendue, votre ADIL vous répond gratuitement.');
+  h += `<details><summary>Ce que la loi permet</summary><ul class="small">${loi.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>
+  <p class="src mb0">Source : Estimations ANIL, à partir des données du Groupe SeLoger et de leboncoin. Carte des loyers 2025 : loyers d’annonce de logements vides, charges comprises, 3e trimestre 2025. Ce ne sont pas des loyers moyens, mais des estimations pour un logement type.</p></div>`;
+  return h;
+}
 function lcard(l) {
   const t = today(), cur = termsAt(l, t), b = bailInfo(l), fut = l.histo.find(h => h.depuis > iso(t)), w = [];
   const facts = [
@@ -732,6 +812,7 @@ function lcard(l) {
     ['Fin de la période en cours', b ? fd(b.fin) : '—'],
     ['Paiement', `le ${l.jour === 1 ? '1er' : l.jour} du mois`],
     ['Dépôt de garantie', eur(l.depot)],
+    ['Logement', [l.bien === 'maison' ? 'Maison' : l.bien === 'appartement' ? 'Appartement' : '', l.pieces ? (l.pieces >= 6 ? '6 pièces ou plus' : l.pieces + (l.pieces > 1 ? ' pièces' : ' pièce')) : '', l.surface ? String(l.surface).replace('.', ',') + ' m²' : 'surface à indiquer'].filter(Boolean).join(', ')],
     ['Classe énergie (DPE)', l.dpe || 'non renseignée'],
     ['Révision', l.clause ? (l.trim ? `IRL du ${l.trim === 1 ? '1er' : l.trim + 'e'} trimestre` : 'trimestre de l’IRL à préciser') : 'pas de clause'],
     ['DPE valable jusqu’au', l.dpeDate ? fd(dpeFin(l.dpeDate)) : 'date du DPE à indiquer'],
@@ -747,7 +828,7 @@ function lcard(l) {
   return `<article class="card"><div class="lhead"><h3>${esc(l.nom)}${exChip(l)}</h3><div class="btns" style="margin:0"><button class="btn line" data-act="edit" data-id="${esc(l.id)}">Modifier</button><button class="btn line" data-act="del" data-id="${esc(l.id)}">Supprimer</button></div></div>
   <p class="muted mb0">${esc(l.adresse || 'Adresse à compléter')}</p>
   <dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-  ${w.length ? `<ul class="warns">${w.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${l.notes ? `<p class="small"><b>Notes :</b> ${esc(l.notes)}</p>` : ''}</article>`;
+  ${w.length ? `<ul class="warns">${w.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${l.notes ? `<p class="small"><b>Notes :</b> ${esc(l.notes)}</p>` : ''}${marcheBlock(l)}</article>`;
 }
 const F = (id, label, ctrl, hint) => `<div class="f"><label for="${id}">${label}</label>${ctrl}${hint ? `<span class="hint">${hint}</span>` : ''}</div>`;
 const opt = (v, cur, lab) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(lab)}</option>`;
@@ -774,6 +855,9 @@ function logForm(l) {
    ${F('f-type', 'Type de location', `<select id="f-type" name="type">${opt('vide', v.type, 'Vide (non meublé)')}${opt('meuble', v.type, 'Meublé')}</select>`)}
    ${F('f-dpe', 'Classe énergie (DPE)', `<select id="f-dpe" name="dpe">${opt('', v.dpe, 'Je ne sais pas')}${'ABCDEFG'.split('').map(c => opt(c, v.dpe, c)).join('')}</select>`, 'Sur le diagnostic de performance énergétique.')}
    ${F('f-zone', 'Situation', `<select id="f-zone" name="zone">${opt('metro', v.zone, 'France continentale')}${opt('corse', v.zone, 'Corse')}${opt('dom', v.zone, 'Outre-mer')}</select>`, 'L’indice des loyers diffère en Corse et outre-mer.')}
+   ${F('f-bien', 'Appartement ou maison', `<select id="f-bien" name="bien">${opt('', v.bien, 'À préciser')}${opt('appartement', v.bien, 'Appartement')}${opt('maison', v.bien, 'Maison')}</select>`)}
+   ${F('f-surface', 'Surface habitable (m²)', `<input id="f-surface" name="surface" inputmode="decimal" value="${v.surface ? String(v.surface).replace('.', ',') : ''}" placeholder="48">`, 'Sur le bail. Sert à comparer le loyer à ceux de la commune.')}
+   ${F('f-pieces', 'Nombre de pièces principales', `<select id="f-pieces" name="pieces">${opt(0, v.pieces, 'À préciser')}${[1, 2, 3, 4, 5].map(k => opt(k, v.pieces, String(k))).join('')}${opt(6, v.pieces, '6 ou plus')}</select>`, 'Séjour et chambres, sans la cuisine, la salle de bain ni les WC.')}
    ${F('f-prix', 'Prix d’achat (facultatif)', `<input id="f-prix" name="prix" inputmode="decimal" value="${n(v.prix)}" placeholder="150 000">`, 'Frais de notaire compris. Sert seulement à calculer la rentabilité.')}
   </div>
   <label class="check"><input type="checkbox" name="copro"${v.copro ? ' checked' : ''}> Dans un immeuble collectif (copropriété, immeuble de rapport)</label>
@@ -877,6 +961,7 @@ function submitLog(form) {
   const dates = {}; for (const k of com ? ['assurLoc', 'pnoEch'] : ['assurLoc', 'chaudDate', 'pnoEch', 'dpeDate', 'elecDate', 'gazDate']) { const s = g(k); if (s && !pd(s)) err.push('Une des dates d’entretien ou de diagnostic est incomplète.'); dates[k] = pd(s) ? s : ''; }
   const jour = parseInt(g('jour'), 10) || 1; if (jour < 1 || jour > 31) err.push('Le jour de paiement va de 1 à 31.');
   const debut = g('debut'), revDate = g('revDate'); if (debut && !pd(debut)) err.push('La date de début est incomplète.');
+  let surface = 0; if (!com && g('surface')) { const v = num(g('surface').replace(/\s*m(?:²|2)\s*$/i, '')); if (isNaN(v) || v <= 0 || v > 2000) err.push('Surface : écrivez un nombre de m², par exemple 48 ou 48,5.'); else surface = r2(v); }
   if (err.length) { const e = $('#fErr'); e.textContent = err.join(' '); e.hidden = false; e.scrollIntoView({ block: 'center' }); return; }
   let l = form.dataset.id ? S.logements.find(x => x.id === form.dataset.id) : null;
   if (!l) { l = newLog(null, com); l.suivi = ymOf(today()); S.logements.push(l); }
@@ -889,7 +974,7 @@ function submitLog(form) {
   else Object.assign(l, { nom, adresse: g('adresse'), type: g('type'), dpe: g('dpe'), zone: g('zone') || 'metro', copro: !!fdata.get('copro'), encadre: !!fdata.get('encadre'),
     bailleur: g('bailleur'), bailleurAdr: g('bailleurAdr'), ville: g('ville'), bailleurType: g('bailleurType'), locataire: g('locataire'), contact: g('contact'),
     debut, duree: +g('duree') || 36, chargesMode: g('chargesMode'), jour, depot, clause: !!fdata.get('clause'), trim: +g('trim') || 0, revDate, notes: g('notes'),
-    prix, chauffage: CHAUF[g('chauffage')] ? g('chauffage') : '' }, dates);
+    prix, chauffage: CHAUF[g('chauffage')] ? g('chauffage') : '', surface, pieces: Math.min(6, +g('pieces') || 0), bien: ['appartement', 'maison'].includes(g('bien')) ? g('bien') : '' }, dates);
   if (!l.histo.length) l.histo = [{ depuis: debut || iso(today()), loyer, charges, motif: 'bail' }];
   else { const last = l.histo[l.histo.length - 1];
     if (debutChanged && debut && debut > last.depuis) l.histo.push({ depuis: debut, loyer, charges, motif: 'bail' });
@@ -914,21 +999,21 @@ const bailLibs = () => BL.libP || (BL.libP = Promise.all([window.AtlasPDF ? 0 : 
 const BLAB = { nom: 'Nom court', adresse: 'Adresse', type: 'Type de location', dpe: 'Classe énergie', zone: 'Situation', copro: 'Immeuble collectif', encadre: 'Loyers encadrés',
   bailleur: 'Nom du propriétaire', bailleurAdr: 'Adresse du propriétaire', ville: 'Ville de signature', bailleurType: 'Le propriétaire est', locataire: 'Locataire', contact: 'Téléphone ou e-mail',
   debut: 'Début du bail', duree: 'Durée du bail', loyer: 'Loyer hors charges', charges: 'Charges', chargesMode: 'Les charges sont', jour: 'Jour de paiement', depot: 'Dépôt de garantie',
-  clause: 'Révision prévue', trim: 'Trimestre de l’IRL', revDate: 'Date de révision', chauffage: 'Chauffage',
+  clause: 'Révision prévue', trim: 'Trimestre de l’IRL', revDate: 'Date de révision', chauffage: 'Chauffage', surface: 'Surface habitable', pieces: 'Pièces principales', bien: 'Appartement ou maison',
   activite: 'Activité', periode: 'Le loyer se paie', tva: 'TVA', tfLoc: 'Taxe foncière remboursée', indice: 'Indice', indexation: 'Le loyer évolue', idxAn: 'Année de l’indice de base' };
 const BLABC = { loyer: 'Loyer hors charges et hors TVA', charges: 'Charges', trim: 'Trimestre de l’indice', revDate: 'Date d’indexation' };
 const bLab = (k, com) => (com && BLABC[k]) || BLAB[k] || k;
 const BMISSC = { adresse: 'l’adresse', locataire: 'le nom du locataire', activite: 'l’activité', debut: 'la date de début', duree: 'la durée', periode: 'la période de paiement', loyer: 'le loyer', charges: 'les charges', depot: 'le dépôt de garantie', indice: 'l’indice', trim: 'le trimestre de l’indice' };
 const BMISS = { adresse: 'l’adresse', locataire: 'le nom du locataire', debut: 'la date de début', loyer: 'le loyer', charges: 'les charges', depot: 'le dépôt de garantie', jour: 'le jour de paiement', trim: 'le trimestre de l’IRL', dpe: 'la classe énergie' };
 const BMONEY = ['loyer', 'charges', 'depot'];
-const bShow = (k, v) => BMONEY.includes(k) ? eur(v) : k === 'debut' || k === 'revDate' ? (pd(v) ? fd(pd(v)) : String(v)) : k === 'duree' ? durLabel(+v) : k === 'type' ? (v === 'meuble' ? 'meublé' : 'vide')
+const bShow = (k, v) => BMONEY.includes(k) ? eur(v) : k === 'surface' ? String(v).replace('.', ',') + ' m²' : k === 'pieces' ? (+v >= 6 ? '6 ou plus' : String(v)) : k === 'debut' || k === 'revDate' ? (pd(v) ? fd(pd(v)) : String(v)) : k === 'duree' ? durLabel(+v) : k === 'type' ? (v === 'meuble' ? 'meublé' : 'vide')
   : k === 'chargesMode' ? (v === 'forfait' ? 'un forfait' : 'des provisions') : k === 'trim' ? (+v ? (+v === 1 ? '1er' : v + 'e') + ' trimestre' : 'à préciser') : typeof v === 'boolean' ? (v ? 'oui' : 'non')
   : k === 'chauffage' ? (CHAUF[v] || String(v)) : k === 'bailleurType' ? ({ physique: 'une personne', sci: 'une SCI familiale', societe: 'une autre société' }[v] || String(v))
   : k === 'zone' ? ({ metro: 'France continentale', corse: 'Corse', dom: 'Outre-mer' }[v] || String(v))
   : k === 'periode' ? (v === 'mois' ? 'chaque mois' : 'chaque trimestre') : k === 'indexation' ? (v === 'triennale' ? 'tous les trois ans, sur demande' : 'chaque année') : k === 'idxAn' ? (+v ? String(v) : 'à préciser') : String(v);
-const bVal = (k, v) => BMONEY.includes(k) ? nf2.format(v) : typeof v === 'boolean' ? v : String(v);
+const bVal = (k, v) => BMONEY.includes(k) ? nf2.format(v) : k === 'surface' ? String(v).replace('.', ',') : typeof v === 'boolean' ? v : String(v);
 const bCur = el => el.type === 'checkbox' ? el.checked : el.value.trim();
-const bSame = (k, el, v) => { const c = bCur(el); if (typeof v === 'boolean') return c === v; if (BMONEY.includes(k)) { const n = num(c); return !isNaN(n) && Math.abs(n - v) < 0.005; } return String(c).toLowerCase() === String(v).toLowerCase(); };
+const bSame = (k, el, v) => { const c = bCur(el); if (typeof v === 'boolean') return c === v; if (BMONEY.includes(k) || k === 'surface') { const n = num(c); return !isNaN(n) && Math.abs(n - v) < 0.005; } return String(c).toLowerCase() === String(v).toLowerCase(); };
 const bEmpty = (k, el, isNew) => { if (isNew) return !el.dataset.touched; const c = bCur(el);
   if (el.type === 'checkbox' || ['jour', 'duree', 'type', 'chargesMode', 'zone', 'bailleurType', 'periode', 'indice', 'indexation'].includes(k)) return false;
   if (BMONEY.includes(k)) return !c || num(c) === 0; if (k === 'trim' || k === 'idxAn') return c === '0'; return c === ''; };
@@ -1910,6 +1995,7 @@ document.addEventListener('click', async ev => {
   else if (a === 'cancel') { ui.edit = null; render(); window.scrollTo(0, 0); }
   else if (a === 'del' && l) { if (await ask('Supprimer ce logement ?', `« ${l.nom} » et tout son historique (loyers, régularisations) seront effacés. Faites une sauvegarde avant, en cas de doute.`, 'Supprimer', true)) { delLog(id); save(); render(); toast('Logement supprimé.'); } }
   else if (a === 'demo') { S = demo(); save(); render(); }
+  else if (a === 'marche') { LCM.err = false; $$('[data-mk]').forEach(x => { const l = S.logements.find(y => y.id === x.dataset.mk); if (l) x.outerHTML = marcheBlock(l); }); marcheLoad(); }
   else if (a === 'clearex') { S.logements.filter(x => x.exemple).forEach(x => delLog(x.id)); save(); ui.edit = 'new'; go('logements'); toast('Exemple supprimé. Ajoutez votre premier logement.'); }
   else if (a === 'full' && l) { const k = id + '|' + ym, p = S.pay[k] || {}; S.pay[k] = Object.assign({}, p, { recu: etat(l, ym).du, date: p.date && etat(l, ym).s === 'partiel' ? iso(today()) : p.date || iso(today()) }); ui.flash = k; save(); render(); }
   else if (a === 'quit') openQuit(id, ym);

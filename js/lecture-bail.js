@@ -627,6 +627,24 @@
       else if (!comMode && (m = /complement de loyer\s*:?\s*\d/.exec(G))) put('encadre', true, m.index, m.index + m[0].length);
     }
 
+    /* ---------- Surface habitable, pièces, appartement ou maison : pour comparer le loyer à ceux de la commune ---------- */
+    if (!comMode) {
+      let m;
+      const surf = x => { const v = parseFloat(x.replace(',', '.')); return v >= 8 && v <= 1000 ? Math.round(v * 100) / 100 : null; };
+      const M2 = '\\s*(?:m ?[2²*]|metres? carres)'; // « m* » : m² mal lu sur un scan
+      if ((m = new RegExp(`(?:surface|superficie) habitable(?:\\s*\\([^)]{0,140}\\))?[^\\d²]{0,25}?(\\d{1,3}(?:[,.]\\d{1,2})?)${M2}`).exec(G)) && surf(m[1])) put('surface', surf(m[1]), m.index, m.index + m[0].length);
+      else if ((m = new RegExp(`\\b(?:appartement|logement|maison|studio)\\b[^.]{0,120}?\\b(?:surface|superficie)(?: totale| privative| loi carrez)?(?: d'environ| de| :)\\s*(?:environ )?(\\d{1,3}(?:[,.]\\d{1,2})?)${M2}`).exec(G)) && surf(m[1])) {
+        const a = m.index + m[0].search(/surface|superficie/); put('surface', surf(m[1]), a, m.index + m[0].length, { note: 'surface du logement, sans la mention « habitable »' });
+      }
+      if ((m = /nombre de pieces principales\s*:?\s*(\d{1,2})\b/.exec(G)) && +m[1] >= 1) put('pieces', Math.min(6, +m[1]), m.index, m.index + m[0].length);
+      else if ((m = /\b(?:appartement|logement|maison)\s+(?:de type\s+|type\s+)?[tf]([1-7])\b|\btype\s+[tf]([1-7])\b/.exec(G))) put('pieces', Math.min(6, +(m[1] || m[2])), m.index, m.index + m[0].length);
+      else if ((m = /\b([1-7])\s+pieces?(?: principales)?\b(?!\s+(?:justificati|d'identite|jointe|annexe|a fournir|necessaire))/.exec(G))) put('pieces', Math.min(6, +m[1]), m.index, m.index + m[0].length);
+      else if ((m = /\bstudio\b/.exec(G))) put('pieces', 1, m.index, m.index + m[0].length);
+      const ap = /\bappartement\b|\bstudio\b/.exec(G), ma = /\bmaison (?:individuelle|de ville|mitoyenne|jumelee|independante|d'habitation)\b|\bune maison\b|\bpavillon\b/.exec(G);
+      if (ap && !ma) put('bien', 'appartement', ap.index, ap.index + ap[0].length);
+      else if (ma && !ap) put('bien', 'maison', ma.index, ma.index + ma[0].length);
+    }
+
     /* ---------- Nom court du logement (déduit) ---------- */
     if (R.adresse) {
       const a = R.adresse.v, fa = fold(a);
