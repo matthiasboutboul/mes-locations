@@ -33,10 +33,36 @@
   const STREET = /\b(?:rue|avenue|av\.|boulevard|bd|allee|chemin|impasse|place|route|quai|cours|square|residence|lieu-dit|lotissement|hameau|voie|passage|promenade|faubourg|sentier|chaussee|cite|parvis|esplanade|montee|traverse|clos|domaine|villa)\b/;
   const CITY = /\b(\d{5})\s+([A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ'\- ]{1,40}?)(?=\s*(?:$|\n|[,.;():]|\s-\s|\s(?:au|aux|et|dans|comprenant|represente|representee|ci-apres|designe|designee|sont|est|qui|destin[a-zé]*)\b))/;
 
+  /* Annexes jointes au bail (diagnostics, état des lieux, notice, règlement de copropriété…) : elles citent d'autres
+     dates, d'autres montants et les règles générales de la loi, qui tromperaient la lecture. On s'arrête à la première
+     page (après la première) qui commence par le titre d'une annexe. Titres sans ambiguïté : partout. Titres qui
+     peuvent aussi être une clause du bail : après la signature du bail, ou si un titre sans ambiguïté suit plus loin.
+     Rien n'est coupé si ce qui précède ne ressemble pas à un bail. */
+  const ANX_FORT = /^(?:annexe\b[^a-z]{0,12})?(?:dossier de diagnostics? techniques?|diagnostic de performance energetique|diagnostic (?:amiante|termites?|plomb|bruit)|constat de risque d'exposition au plomb|etat de l'installation interieure d|etat des risques (?:et pollutions|naturels|technologiques)|notice d'information relative aux droits|inventaire (?:precis et limitatif )?des categories de charges|etat (?:previsionnel|recapitulatif) des travaux)/;
+  const ANX_FAIBLE = /^(?:annexe\b[^a-z]{0,12})?(?:reglement de copropriete|etat descriptif de division|etat des lieux (?:d'entree|de sortie)|acte de caution|engagement de caution|attestation d'assurance|notice d'information)/;
+  const SIGNE = /\bfait a [a-z]|\bfait en (?:deux|trois|quatre|\d) |\ben (?:deux|trois|quatre|\d) exemplaires|\blu et approuve|\bbon pour accord|\bsignature du (?:bailleur|preneur|locataire)/;
+  const annexeDes = pages => {
+    let premier = 0;
+    for (let i = 1; i < pages.length; i++) {
+      const tete = fold(pages[i]).split('\n').map(x => x.trim()).filter(Boolean).slice(0, 3);
+      const nf = tete.filter(x => ANX_FORT.test(x)).length, nb = tete.filter(x => ANX_FAIBLE.test(x)).length;
+      if (!nf && !nb || nf + nb > 1) continue; // plusieurs titres en tête : liste des annexes dans le bail
+      const fort = nf > 0;
+      if (!premier) {
+        const avant = fold(pages.slice(0, i).join('\n')).replace(/\s+/g, ' ');
+        if (!/\bloyer/.test(avant) || !/\bbail\b|\blocation\b/.test(avant)) return 0;
+        if (fort || SIGNE.test(avant)) return i + 1;
+        premier = i + 1;
+      } else if (fort) return premier;
+    }
+    return 0;
+  };
+
   function lire(pagesIn, opt) {
     opt = opt || {};
     const T0 = opt.today || new Date();
-    const pages = (pagesIn || []).map(clean);
+    const tout = (pagesIn || []).map(clean), anx = annexeDes(tout);
+    const pages = anx ? tout.slice(0, anx - 1) : tout, annexes = anx ? { de: anx, a: tout.length } : null;
     const starts = []; let T = '';
     pages.forEach(p => { starts.push(T.length); T += p + '\n\n\n'; });
     const F = fold(T), G = F.replace(/\n/g, ' ');
@@ -118,13 +144,13 @@
     else if (/bail mobilite/.test(G)) kind = 'mobilite';
     else if (sCom >= 2 && sCom > sHab) kind = 'commercial';
     else if (sPro >= 2 && sPro > sHab) kind = 'professionnel';
-    if (kind === 'vide' || kind === 'pasbail') return { kind, fields: R, warn: W, letters, pages: pages.length };
+    if (kind === 'vide' || kind === 'pasbail') return { kind, fields: R, warn: W, letters, pages: pages.length, annexes };
     // Formulaire imprimé rempli à la main, puis scanné : la reconnaissance de texte ne lit pas l'écriture manuscrite.
     // On le reconnaît aux pointillés restés dans le texte lu (« né(e) le………… »). Rien n'est rempli : mieux vaut une case vide qu'une erreur.
     {
       const nOcr = Array.isArray(opt.ocrPages) ? opt.ocrPages.length : opt.ocrPages == null ? -1 : +opt.ocrPages;
       const dots = (T.match(/\.{5,}|…{2,}|_{5,}/g) || []).length;
-      if (nOcr >= Math.max(1, pages.length / 2) && dots >= 5 && dots >= 2 * pages.length) return { kind: 'manuscrit', fields: R, warn: W, letters, pages: pages.length };
+      if (nOcr >= Math.max(1, pages.length / 2) && dots >= 5 && dots >= 2 * pages.length) return { kind: 'manuscrit', fields: R, warn: W, letters, pages: pages.length, annexes };
     }
     // Fiche d'un local commercial : on lit le bail comme un bail commercial, sauf s'il cite la loi de 1989.
     const habLaw = /6 juillet 1989|89-462/.test(G);
@@ -634,9 +660,10 @@
     if (!comMode && R.depot && R.loyer && R.depot.v > R.loyer.v * 2.05 && R.depot.v > 0) W.push(`Le dépôt de garantie lu (${fr(R.depot.v)} €) dépasse deux mois de loyer : vérifiez le montant.`);
     if (R.charges && R.loyer && R.charges.v === R.loyer.v) delete R.charges;
 
-    return { kind, com: comMode, fields: R, warn: W, letters, pages: pages.length };
+    return { kind, com: comMode, fields: R, warn: W, letters, pages: pages.length, annexes };
   }
 
-  const api = { lire, version: 1 };
+  // Numéro de la première page d'annexe (0 s'il n'y en a pas) : sert à ne pas lire les annexes scannées.
+  const api = { lire, annexes: pagesIn => annexeDes((pagesIn || []).map(clean)), version: 1 };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LectureBail = api;
 })(typeof window !== 'undefined' ? window : this);

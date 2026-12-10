@@ -68,9 +68,13 @@
 
   /* Lit un PDF (File, Blob ou ArrayBuffer).
      options : onProgress({phase, page, index, total, ratio}), signal, ocr (vrai), maxPages (150),
-               images (faux) : renvoie aussi une image JPEG des pages scannées. */
+               images (faux) : renvoie aussi une image JPEG des pages scannées,
+               ocrMax : seules les pages scannées jusqu'à ce numéro sont reconnues (lent) ; les autres sont
+               rangées dans skippedPages. Le texte tapé est lu sur toutes les pages (rapide).
+               annexAt(textes) : numéro de la première page d'annexe ; les pages scannées à partir de là
+               ne sont pas reconnues. */
   const read = async (src, opt = {}) => {
-    const { onProgress = () => {}, signal, ocr = true, maxPages = 150, images = false, imageWidth = 1400 } = opt;
+    const { onProgress = () => {}, signal, ocr = true, maxPages = 150, images = false, imageWidth = 1400, ocrMax = Infinity, annexAt = null } = opt;
     const check = () => { if (signal && signal.aborted) throw abortErr(); };
     onProgress({ phase: 'load' });
     let pdfjs;
@@ -85,7 +89,7 @@
       if (e && e.name === 'AbortError') throw e;
       throw Object.assign(new Error('pdf'), { code: e && e.name === 'PasswordException' ? 'password' : 'pdf' });
     }
-    const out = { pages: [], numPages: pdf.numPages, truncated: pdf.numPages > maxPages, ocrPages: [], unreadPages: [], ocrFailed: false, images: [] };
+    const out = { pages: [], numPages: pdf.numPages, truncated: pdf.numPages > maxPages, ocrPages: [], unreadPages: [], skippedPages: [], ocrFailed: false, images: [] };
     let worker = null;
     try {
       const n = Math.min(pdf.numPages, maxPages);
@@ -95,10 +99,12 @@
         const p = await pdf.getPage(i);
         const t = await pageText(p);
         out.pages.push(t);
-        if (!readable(t)) toOcr.push(i);
+        if (!readable(t)) (i <= ocrMax ? toOcr : out.skippedPages).push(i);
         p.cleanup();
         onProgress({ phase: 'text', page: i, total: n });
       }
+      const cut = annexAt ? +annexAt(out.pages) || 0 : 0;
+      if (cut) toOcr.splice(0, toOcr.length, ...toOcr.filter(i => i < cut));
       if (toOcr.length && (ocr || images)) {
         let cur = 0;
         if (ocr) {

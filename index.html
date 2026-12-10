@@ -956,6 +956,10 @@ function bProgress(p) {
     h.textContent = 'Comptez quelques secondes par page. La première fois, l’outil charge aussi la reconnaissance du texte (environ 5 Mo).'; }
   else if (p.phase === 'ocr') { t.textContent = `Bail scanné : lecture de la page ${p.page} (${p.index} sur ${p.total})…`; bar.value = ((p.index - 1) + (p.ratio || 0)) / p.total; }
 }
+// Texte tapé : toutes les pages (rapide). Pages scannées : les 60 premières seulement (quelques secondes chacune).
+const BMAXP = 500, BOCR = 60;
+const plages = a => { const r = []; for (const n of a) { const z = r[r.length - 1]; if (z && n === z[1] + 1) z[1] = n; else r.push([n, n]); }
+  const t = r.map(([x, y]) => x === y ? `${x}` : `${x} à ${y}`); return t.length > 1 ? t.slice(0, -1).join(', ') + ' et ' + t[t.length - 1] : t[0]; };
 async function bailFile(file) {
   const form = $('#logForm'); if (!form || !file || BL.ctrl) return;
   if (!/\.pdf$/i.test(file.name || '') && file.type !== 'application/pdf') return bErr('Ce fichier n’est pas un PDF. Choisissez le bail au format PDF.');
@@ -965,7 +969,7 @@ async function bailFile(file) {
   const stop = $('[data-act=bailstop]'); if (stop) stop.focus({ preventScroll: true });
   try {
     try { await bailLibs(); } catch (e) { throw { code: 'lib' }; }
-    const out = await AtlasPDF.read(file, { signal: ctrl.signal, onProgress: bProgress, maxPages: 60 });
+    const out = await AtlasPDF.read(file, { signal: ctrl.signal, onProgress: bProgress, maxPages: BMAXP, ocrMax: BOCR, annexAt: LectureBail.annexes });
     if (ctrl.signal.aborted || !document.body.contains(form)) return;
     applyBail(form, LectureBail.lire(out.pages, { today: today(), ocrPages: out.ocrPages, com: form.dataset.nature === 'commercial' }), out);
   } catch (e) {
@@ -1008,10 +1012,13 @@ function applyBail(form, r, out) {
   if (out.iaPartial) W.push(`Seules les ${out.iaPartial} premières pages ont été envoyées à Claude : vérifiez le reste du bail.`);
   W.push(...r.warn);
   const lf = r.fields.loyer; if (lf && filled.includes('loyer') && /signature/.test(lf.note || '')) W.push(`Le loyer lu (${eur(lf.v)}) est celui de la signature du bail. S’il a été ${comF ? 'indexé' : 'révisé'} depuis, mettez le loyer actuel dans la case.`);
-  if (out.unreadPages.length) W.push(`${out.unreadPages.length > 1 ? 'Les pages ' + out.unreadPages.join(', ') + ' n’ont' : 'La page ' + out.unreadPages[0] + ' n’a'} pas pu être lue${out.unreadPages.length > 1 ? 's' : ''} : vérifiez ce qu’elle${out.unreadPages.length > 1 ? 's' : ''} contien${out.unreadPages.length > 1 ? 'nent' : 't'}.`);
+  const anx = r.annexes, inB = n => !anx || n < anx.de, unread = out.unreadPages.filter(inB), skip = (out.skippedPages || []).filter(inB);
+  if (unread.length) W.push(`${unread.length > 1 ? 'Les pages ' + plages(unread) + ' n’ont' : 'La page ' + unread[0] + ' n’a'} pas pu être lue${unread.length > 1 ? 's' : ''} : vérifiez ce qu’elle${unread.length > 1 ? 's' : ''} contien${unread.length > 1 ? 'nent' : 't'}.`);
   if (out.ocrFailed) W.push('Les pages scannées n’ont pas pu être lues sur cet appareil.');
-  else if (out.ocrPages.length) W.push('Bail scanné : le texte a été reconnu automatiquement et peut contenir des erreurs, surtout dans les chiffres. Comparez chaque montant avec le bail.');
-  if (out.truncated) W.push(`Seules les 60 premières pages sur ${out.numPages} ont été lues.`);
+  else if (out.ocrPages.some(inB)) W.push('Bail scanné : le texte a été reconnu automatiquement et peut contenir des erreurs, surtout dans les chiffres. Comparez chaque montant avec le bail.');
+  if (anx) W.push(`${anx.de === anx.a ? 'Page ' + anx.de : `Pages ${anx.de} à ${anx.a}`} : annexes du bail (diagnostics, état des lieux…). L’outil ne s’en sert pas pour remplir les cases.`);
+  if (skip.length) W.push(`${skip.length > 1 ? 'Les pages ' + plages(skip) + ' sont scannées : elles n’ont' : 'La page ' + skip[0] + ' est scannée : elle n’a'} pas été lue${skip.length > 1 ? 's' : ''}. Au-delà de la page ${BOCR}, l’outil ne lit pas les pages scannées (trop long). Si une case reste vide, cherchez-la ${skip.length > 1 ? 'dans ces pages' : 'dans cette page'}.`);
+  if (out.truncated) W.push(`Le fichier a ${out.numPages} pages : seules les ${BMAXP} premières ont été lues.`);
   if (W.length) h += `<ul class="warns">${W.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
   h += `<div class="btns"><button type="button" class="btn sm line" data-act="bailpick">Lire un autre fichier</button></div>`;
   bailUI('res', h);
