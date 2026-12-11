@@ -46,6 +46,13 @@
     return common >= 3 && common / letters > 0.004;
   };
 
+  /* Page tapée mais courte (« Fait à …, le … », signatures) : quelques vrais mots suffisent, inutile de la scanner. */
+  const courte = s => {
+    const w = s.match(/\p{L}{2,}/gu) || [], letters = (s.match(/\p{L}/gu) || []).length;
+    if (letters < 12 || w.length < 3) return false;
+    return w.filter(x => /[aeiouyàâäéèêëîïôöûüù]/i.test(x) && !/(.)\1\1/.test(x)).length / w.length >= 0.85;
+  };
+
   const render = async (page, width) => {
     const v1 = page.getViewport({ scale: 1 });
     const vp = page.getViewport({ scale: Math.min(4, width / v1.width) });
@@ -99,7 +106,7 @@
         const p = await pdf.getPage(i);
         const t = await pageText(p);
         out.pages.push(t);
-        if (!readable(t)) (i <= ocrMax ? toOcr : out.skippedPages).push(i);
+        if (!readable(t) && !courte(t)) (i <= ocrMax ? toOcr : out.skippedPages).push(i);
         p.cleanup();
         onProgress({ phase: 'text', page: i, total: n });
       }
