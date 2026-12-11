@@ -2,7 +2,7 @@
 // Lancer depuis la racine du dépôt :  node outils/essais-lecture/bruit.js   (--detail pour voir les cases manquées)
 const path = '../../js/lecture-bail.js';
 const L = require(path), today = new Date(2026, 11, 11);
-const corpus = [...require('./baux-commerciaux.js'), ...require('./baux-habitation.js'), ...require('./baux-controle.js'), ...require('./baux-pieges.js')];
+const corpus = [...require('./baux-commerciaux.js'), ...require('./baux-habitation.js'), ...require('./baux-controle.js'), ...require('./baux-pieges.js'), ...require('./baux-inhabituels.js')];
 let seed = 31; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const wrap = (t, w, hyph) => t.split('\n').map(par => { const out = []; let line = '';
   for (const word of par.split(' ')) {

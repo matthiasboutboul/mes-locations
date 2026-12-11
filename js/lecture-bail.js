@@ -211,10 +211,11 @@
         : /^[\s,.]*(?:(?:h\.?\s?t\.?|hors (?:taxes?|tva|charges)|h\.?\s?c\.?|et)[\s,.]*)*(?:par an\b|l'an\b|annuel|par annee)/.test(post) ? 12
         : /^[\s,.]*(?:(?:h\.?\s?t\.?|hors (?:taxes?|tva|charges)|h\.?\s?c\.?|et)[\s,.]*)*(?:par trimestre|trimestriel)/.test(post) ? 3
         : /^[\s,.]*(?:(?:h\.?\s?t\.?|hors (?:taxes?|tva|charges)|h\.?\s?c\.?|et)[\s,.]*)*(?:par mois|mensuel)/.test(post) ? 1 : 0;
-      const pay = /(?:payable|payables|payer|paiement|acquitte|acquittera|regle|reglera|exigible|versera|verse)[^.]{0,90}?(mensuellement|trimestriellement|semestriellement|annuellement|par mois|par trimestre|chaque mois|chaque trimestre|par termes? (?:mensuels?|trimestriels?)|par trimestres?)/.exec(G);
+      const pay = /(?:payable|payables|payer|paiement|acquitte|acquittera|regle|reglera|exigible|versera|verse)[^.]{0,90}?(mensuellement|trimestriellement|semestriellement|annuellement|par mois|par trimestre|chaque mois|chaque trimestre|par termes? (?:mensuels?|trimestriels?)|par trimestres?|par semestres?|chaque semestre|par an\b|chaque annee)/.exec(G);
+      let horsPer = false;
       if (pay) {
         const w = pay[1], i = pay.index + pay[0].length - w.length;
-        if (/semestri|annuel/.test(w)) W.push(`Le bail prévoit un paiement ${/semestri/.test(w) ? 'par semestre' : 'par an'} (page ${pageOf(i)}) : l’outil gère le paiement au mois ou au trimestre. Choisissez la période à la main.`);
+        if (/semestr|annuel|an\b|annee/.test(w)) { horsPer = true; W.push(`Le bail prévoit un paiement ${/semestr/.test(w) ? 'par semestre' : 'une fois par an'} (page ${pageOf(i)}) : l’outil gère le paiement au mois ou au trimestre. Choisissez la période et indiquez le loyer à la main.`); }
         else put('periode', /mois|mensuel/.test(w) ? 'mois' : 'trimestre', i, i + w.length);
       }
       // Loyer : le montant qui suit « loyer », de préférence le loyer annuel, ramené à chaque échéance.
@@ -222,19 +223,31 @@
       while ((m = LR.exec(G)) && cands.length < 12) {
         const b = m.index + m[0].length, am = amounts(b, Math.min(G.length, b + 260), true)[0];
         if (!am || am.v < 100 || am.v > 5000000) continue;
-        if (/garantie|depot|plancher|minimum|caution|indemnite|penalite|droit d'entree|pas-de-porte|pas de porte|charges? (?:et|ou) |provision/.test(G.slice(Math.max(0, m.index - 40, G.lastIndexOf('. ', m.index) + 1), am.i))) continue;
+        const pre0 = G.slice(Math.max(0, m.index - 40, G.lastIndexOf('. ', m.index) + 1), am.i);
+        if (/garantie|depot|plancher|caution|indemnite|penalite|droit d'entree|pas-de-porte|pas de porte|charges? (?:et|ou) |provision/.test(pre0)) continue;
+        // Loyer binaire : « loyer minimum garanti annuel de 36 000 € » + un pourcentage du chiffre d'affaires.
+        const mini = /minimum/.test(pre0);
+        if (mini && !/loyer (?:de base )?minimum garanti|minimum garanti/.test(G.slice(m.index, am.i))) continue;
         if (/^[^.]{0,20}(?:de reference|precedent|ancien)/.test(G.slice(b, b + 30))) continue;
         if (/precedemment|precedent|anterieur|ancien(?:ne)? (?:bail|loyer|locataire|preneur|occupant)/.test(G.slice(Math.max(G.lastIndexOf('. ', m.index), m.index - 150), m.index))) continue;
-        cands.push({ v: am.v, a: m.index, i: am.i, j: am.j, per: perOf(G.slice(m.index, am.i), G.slice(am.j, am.j + 40)) });
+        const ctx = G.slice(Math.max(0, m.index - 30, G.lastIndexOf('. ', m.index) + 1), am.i);
+        cands.push({ v: am.v, a: m.index, i: am.i, j: am.j, per: perOf(G.slice(m.index, am.i), G.slice(am.j, am.j + 40)), mini,
+          neuf: /porte a|nouveau loyer|desormais|ramene a|augmente a|reevalue a|fixe a compter|a compter du[^.]{0,40}loyer/.test(ctx), init: /\binitial|d'origine|de depart/.test(ctx) });
       }
-      const lc = cands.find(c => c.per === 12) || cands.find(c => c.per) || cands[0];
-      if (lc) {
+      const pick = a => a.find(c => c.per === 12) || a.find(c => c.per) || a[0];
+      // Un avenant cite l'ancien loyer (« loyer initial de… ») puis le nouveau (« porté à… ») : on garde le nouveau.
+      const lc = pick(cands.filter(c => c.neuf && !c.mini)) || pick(cands.filter(c => !c.init && !c.mini)) || pick(cands.filter(c => !c.mini)) || pick(cands);
+      if (lc && !horsPer) {
         let per = R.periode ? (R.periode.v === 'mois' ? 1 : 3) : 0, note = '';
         if (!per) { per = lc.per === 1 ? 1 : 3; put('periode', per === 1 ? 'mois' : 'trimestre', lc.a, lc.j, { how: 'deduit', note: lc.per === 1 || lc.per === 3 ? `le loyer est fixé ${per === 1 ? 'par mois' : 'par trimestre'} : vérifiez qu’il se paie bien ainsi` : 'le bail ne dit pas clairement la période de paiement : vérifiez' }); }
         const src = lc.per || per, v = Math.round(lc.v * per / src * 100) / 100;
         if (!lc.per) note = 'le bail ne dit pas si ce montant est annuel, trimestriel ou mensuel : vérifiez';
         else if (src !== per) note = `${src === 12 ? 'loyer annuel' : src === 3 ? 'loyer trimestriel' : 'loyer mensuel'} de ${fr(lc.v)} €, ramené ${per === 3 ? 'au trimestre' : 'au mois'}`;
-        put('loyer', v, lc.a, lc.j, note ? { note } : null);
+        if (lc.mini) note = (note ? note + ' ; ' : '') + 'c’est le loyer minimum garanti : une part variable (selon le chiffre d’affaires) peut s’y ajouter, vérifiez';
+        // Nouveau loyer d'un avenant : sa date d'effet, pas celle du bail d'origine.
+        let depuis = null;
+        if (lc.neuf) { const s0 = G.lastIndexOf('. ', lc.a), dd = dateIn(s0 < 0 ? 0 : s0 + 2, lc.j + 80); if (dd) depuis = dd.v; }
+        put('loyer', v, lc.a, lc.j, note || depuis ? Object.assign(note ? { note } : {}, depuis ? { depuis } : {}) : null);
         const per2 = per;
         // Provision pour charges, ramenée à la même période.
         const ch = scan([/provisions? (?:annuelles? |trimestrielles? |mensuelles? )?(?:(?:sur|pour|de|des|au titre des) )+charges/g, /forfait (?:annuel |trimestriel |mensuel )?(?:de |des |pour )?charges/g,
@@ -250,17 +263,18 @@
         }
       }
       // Durée : 9, 10 ou 12 ans ; bail dérogatoire de 3 ans au plus.
-      const DR = /(?:duree|pour une periode|consenti(?:e)? (?:et accepte(?:e)? )?pour|conclu(?:e)? pour|loue(?:e)? pour|(?:bail|contrat) est fait pour|accorde(?:e)? pour)[^.]{0,90}?\b(un|une|deux|trois|neuf|dix-huit|dix|douze|vingt-trois|vingt-quatre|trente-six|\d{1,3})\s*(?:\(\s*\d{1,3}\s*\)\s*)?(annees|ans|mois)\b/g;
+      const DR = /(?:duree|pour une periode|consenti(?:e)? (?:et accepte(?:e)? )?pour|conclu(?:e)? pour|loue(?:e)? pour|(?:bail|contrat) est fait pour|accorde(?:e)? pour)[^.]{0,90}?\b(un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix-huit|dix|douze|vingt-trois|vingt-quatre|trente-six|\d{1,3})\s*(?:\(\s*\d{1,3}\s*\)\s*)?(annees|ans|mois)\b/g;
       while ((m = DR.exec(G))) {
         const pre = G.slice(m.index, m.index + m[0].length);
         if (/preavis|conge|garantie|travaux|essai|au moins|minimum|minimale|maximum|maximale|inferieure|superieure|n'excedant|ne pouvant|ne peut/.test(pre)) continue;
         const n = NB[m[1]] || +m[1], months = /^an|^annee/.test(m[2]) ? n * 12 : n;
         if (DUREES_COM.includes(months)) { put('duree', months, m.index, m.index + m[0].length); break; }
         if (months > 0 && months < 36) { W.push(`Le bail indique une durée de ${months} mois (page ${pageOf(m.index)}) : choisissez la durée la plus proche à la main.`); break; }
+        if (months > 36 && months <= 300 && months % 12 === 0) { W.push(`Le bail indique une durée de ${months / 12} ans (page ${pageOf(m.index)}). La fiche propose 9, 10 ou 12 ans, ou 3 ans au plus pour un bail dérogatoire : vérifiez le type de bail et choisissez la durée à la main.`); break; }
       }
       if (!R.duree && /bail derogatoire|l\.? ?145-5\b|en derogation (?:au|aux dispositions du) statut/.test(G)) W.push('Ce bail semble être un bail dérogatoire (trois ans au plus) : vérifiez la durée.');
       // Indice, trimestre et année de l'indice de base.
-      const IDXR = [['ILC', /\bilc\b|indice des loyers commerciaux/g], ['ILAT', /\bilat\b|indice des loyers des activites tertiaires/g], ['ICC', /\bicc\b|indice (?:national )?du cout de la construction/g]];
+      const IDXR = [['ILC', /\bilc\b|indice des loyers commerciaux/g], ['ILAT', /\bilat\b|indice des loyers des activites tertiaires/g], ['ICC', /\bicc\b|indice (?:insee |national |de l'insee )*du cout de la construction/g]];
       const ctx = []; const CR = /indexation|indexe(?:e|s)?\b|echelle mobile|variation de l'indice|revision/g; while ((m = CR.exec(G))) ctx.push(m.index);
       let ix = null;
       for (const [code, re] of IDXR) { re.lastIndex = 0; let h, firstH = null;
@@ -286,7 +300,7 @@
         }
       }
       // TVA
-      const tvaNo = /non (?:assujetti|soumis)\w* a la (?:tva|taxe sur la valeur ajoutee)|n'(?:est|a) pas (?:assujetti|soumis|opte)\w*[^.]{0,30}(?:tva|taxe sur la valeur ajoutee)|exonere\w* de (?:la )?(?:tva|taxe sur la valeur ajoutee)|sans (?:tva|taxe sur la valeur ajoutee)/.exec(G);
+      const tvaNo = /(?:tva|taxe sur la valeur ajoutee)\s*:\s*(?:non applicable|neant|sans objet|non)\b|(?:tva|taxe sur la valeur ajoutee)[^.]{0,60}n'ayant pas opte|n'ayant pas opte[^.]{0,40}(?:tva|taxe sur la valeur ajoutee)|hors (?:du )?champ (?:d'application )?de la (?:tva|taxe sur la valeur ajoutee)|non (?:assujetti|soumis)\w* a la (?:tva|taxe sur la valeur ajoutee)|n'(?:est|a) pas (?:assujetti|soumis|opte)\w*[^.]{0,30}(?:tva|taxe sur la valeur ajoutee)|exonere\w* de (?:la )?(?:tva|taxe sur la valeur ajoutee)|sans (?:tva|taxe sur la valeur ajoutee)/.exec(G);
       const tvaYes = /assujetti\w* a la (?:tva|taxe sur la valeur ajoutee)|(?:tva|taxe sur la valeur ajoutee) en sus|majore\w* de la (?:tva|taxe sur la valeur ajoutee)|augmente\w* de la (?:tva|taxe sur la valeur ajoutee)|option (?:pour|a) la (?:tva|taxe sur la valeur ajoutee)|soumis\w* a la (?:tva|taxe sur la valeur ajoutee)|outre la (?:tva|taxe sur la valeur ajoutee)|(?:tva|taxe sur la valeur ajoutee) au taux|soumett\w*[^.]{0,30}? a la (?:tva|taxe sur la valeur ajoutee)|opte\w* pour (?:l'assujettissement|la (?:tva|taxe sur la valeur ajoutee)|l'application de la (?:tva|taxe sur la valeur ajoutee))/.exec(G);
       if (tvaNo) put('tva', false, tvaNo.index, tvaNo.index + tvaNo[0].length);
       else if (tvaYes) put('tva', true, tvaYes.index, tvaYes.index + tvaYes[0].length);
@@ -305,6 +319,13 @@
             .replace(/^(?:(?:d'|l')?un |le )?(?:fonds de )?commerce (?:de |d'|du |des )(?:la |le |l')?/i, '');
           x = x.replace(/,?\s+(?:[àa] l'exclusion|et pour|pour (?:lesquel|laquel)|sous r[ée]serve|conform[ée]ment|ainsi que (?:toutes?|tous)|telle que|tel que|et (?:plus )?g[ée]n[ée]ralement|ou toute|[àa] l'exception)\b.*$/i, '').replace(/[\s,:-]+$/, '').trim();
           if (x.length >= 3 && x.length <= 90 && /\p{L}{3}/u.test(x) && !/^(?:cet|ce |ces |cette |exclusivement|uniquement|usage|activite|locaux|lieux|present|a |au )\b/i.test(fold(x))) { put('activite', x[0].toUpperCase() + x.slice(1), m.index, from + x.length); break; }
+        }
+        // Sans rubrique « destination » : « une boutique…, à usage de quincaillerie, droguerie ».
+        const DA2 = /\ba usage (?:exclusif )?(?:de |d'|du )(?!habitation|bureaux? (?:et|ou) d'habitation)/g;
+        while (!R.activite && (m = DA2.exec(G))) {
+          const from = m.index + m[0].length; let x = T.slice(from, from + 120).replace(/\s*\n\s*/g, ' ').split(/[.;(]/)[0].replace(/\s+/g, ' ');
+          x = x.replace(/,\s+(?:pour (?:une|un|neuf|dix|douze|trois|six|\d)|moyennant|[àa] compter|d'une (?:surface|superficie)|sis|situ[ée]|comprenant|le tout|dans (?:un|le|l'))\b.*$/i, '').replace(/[\s,:-]+$/, '').trim();
+          if (x.length >= 3 && x.length <= 60 && /\p{L}{3}/u.test(x) && !/^(?:habitation|commercial|professionnel|mixte|exclusif)\b/i.test(fold(x))) put('activite', x[0].toUpperCase() + x.slice(1), m.index, from + x.length);
         } }
       // Clause d'indexation qui ne joue qu'à la hausse : réputée non écrite (Cass. 3e civ., 14 janvier 2016, n° 14-24.681).
       { const hs = /(?:indexation|indice|indexe)[^.]{0,160}?(?:qu'en cas de hausse|qu'a la hausse|uniquement a la hausse|seulement a la hausse)|(?:ne pourra|ne saurait|ne peut)(?: en aucun cas| jamais)?(?: etre)? inferieur au loyer (?:de l'annee |de la periode )?precedent/.exec(G);
@@ -320,6 +341,7 @@
       /loyer (?:principal |de base |initial )?mensuel/g,
       /moyennant (?:un|le) loyer/g,
       /\bloyer (?:initial |de base |principal )?(?:est |sera )?(?:fixe|convenu|consenti)/g,
+      /\bloyer (?:mensuel )?(?:est|sera) (?:de|egal a)\b|\bloyer (?:mensuel )?s'eleve a/g,
       /(?:^|\n)\s*loyer\s*:?/g, /\bloyer\s*:/g
     ], (b, to, a) => {
       if (!okLoyer(a, b)) return null;
@@ -371,8 +393,16 @@
       }
     }
     if (!comMode && !R.charges) { // le montant avant les mots : « plus 50 € de charges forfaitaires »
-      const m = /\b(?:plus|outre|et|\+)\s+(\d{1,4}(?:[,.]\d{1,2})?)\s*(?:€|euros?)\s+(?:de|pour|par mois de)\s+(provisions? (?:sur |pour |de )?charges|charges(?: forfaitaires?| mensuelles| recuperables)?)/.exec(G);
-      if (m) { put('charges', parseFloat(m[1].replace(',', '.')), m.index, m.index + m[0].length); chMode = /forfait/.test(m[2]) ? 'forfait' : /provision/.test(m[2]) ? 'provision' : ''; }
+      const m = /\b(plus|outre|et|\+|dont)\s+(\d{1,4}(?:[,.]\d{1,2})?)\s*(?:€|euros?)\s+(?:de|pour|par mois de|au titre des?)\s+(provisions? (?:sur |pour |de )?charges|charges(?: forfaitaires?| mensuelles| recuperables)?|forfait (?:de |des |pour )?charges)/.exec(G);
+      const cv = m && parseFloat(m[2].replace(',', '.'));
+      if (m && m[1] !== 'dont') { put('charges', cv, m.index, m.index + m[0].length); chMode = /forfait/.test(m[3]) ? 'forfait' : /provision/.test(m[3]) ? 'provision' : ''; }
+      // « Le loyer est de 650 € par mois toutes charges comprises, dont 50 € de charges » : loyer hors charges = 600 €.
+      else if (m && loy && R.loyer && R.loyer.v === loy.v && m.index > loy.a && m.index - loy.a < 260 && !/\.\s/.test(G.slice(loy.b, m.index))
+        && /charges comprises|toutes charges|\bc\.?c\.?\b|y compris (?:les )?charges|charges incluses/.test(G.slice(loy.a, m.index)) && cv > 0 && cv < loy.v / 2) {
+        const hc = Math.round((loy.v - cv) * 100) / 100;
+        R.loyer = Object.assign({}, R.loyer, { v: hc, ex: excerpt(loy.a, m.index + m[0].length), note: `le bail donne ${fr(loy.v)} € charges comprises, dont ${fr(cv)} € de charges : loyer hors charges ${fr(hc)} €` });
+        put('charges', cv, m.index, m.index + m[0].length); chMode = /forfait/.test(m[3]) ? 'forfait' : /provision/.test(m[3]) ? 'provision' : '';
+      }
     }
     const modal = scan([/modalites? de reglement des charges(?: recuperables)?/g], (b, to) => {
       const s = F.slice(b, Math.min(to, b + 170)), p = /provision/.test(s), f = /forfait/.test(s);
@@ -490,11 +520,17 @@
       /niveau de performance(?: energetique)?(?: du logement)?/g, /(?:classe|etiquette|categorie)(?: d')?\s*(?:energie|energetique|de performance energetique|dpe)/g,
       /diagnostic de performance energetique/g, /performance energetique/g, /consommation (?:d'energie|energetique)/g, /\bdpe\b/g
     ], (b, to) => {
-      const s = T.slice(b, Math.min(Math.max(to, lineEnd(lineEnd(b) + 1)), b + 90)), re = /\b([A-G])\b/g; let m;
+      let e = Math.min(Math.max(to, lineEnd(lineEnd(b) + 1)), b + 90);
+      // « … est classé en catégorie » en fin de ligne, la lettre au début de la suivante : « D. Le chauffage… »
+      if (/(?:classe|categorie|etiquette|lettre)\s*:?\s*$/.test(fold(T.slice(b, e))) && T[e] === '\n') e = Math.min(lineEnd(e + 1), e + 40);
+      const s = T.slice(b, e), re = /\b([A-G])\b/g; let m;
       while ((m = re.exec(s))) {
         const k = m.index, nx = s[k + 1] || '', pre = fold(s.slice(Math.max(0, k - 26), k));
         if (nx === "'") continue;
-        if ((nx === '.' || nx === ')') && /(^|\n)\s*$/.test(s.slice(0, k)) && !/(?:classe|categorie|etiquette|lettre|energie|energetique|dpe)\s*:?\s*\n\s*$/.test(F.slice(Math.max(0, b - 30), b + k))) continue;
+        // « C. » ou « C) » en début de ligne : une liste, pas la classe (sauf juste après « Classe : » à la ligne d'avant).
+        if ((nx === '.' || nx === ')') && /^\s*$/.test(T.slice(T.lastIndexOf('\n', b + k - 1) + 1, b + k)) 
+          && !/(?:(?:classe|categorie|etiquette|lettre)\s*:?|(?:energie|energetique|dpe)\s*:)\s*\n\s*$/.test(F.slice(Math.max(0, b - 30), b + k))
+          && !(/^[.)]?[ \t]*$/.test(T.slice(b + k + 1, lineEnd(b + k))) && /(?:energie|energetique|dpe)\s*\n\s*$/.test(F.slice(Math.max(0, b - 30), b + k)))) continue;
         if (!/(?:classe|categorie|etiquette|lettre|energie|energetique|dpe|logement)\)?\s*:?\s*["«(]?\s*$|[:=(«-]\s*$|(?:^|\n)\s*$/.test(pre)) continue;
         return { v: m[1], b: b + k + 1 };
       }
@@ -594,11 +630,13 @@
       // « situé 8 rue des Écoles » (sauf le siège ou le domicile d'une partie)
       /(?<!siege (?:social )?(?:est )?|demeurant |domicilie\w* )\b(?:situee?s?|sise?s?)\s*,?\s*(?=\d{1,4}(?:\s?(?:bis|ter))?,?\s+\D)/g,
       // « Logement : appartement F2, 2e étage, 15 rue des Décimales 99998 Ville »
-      /^\s*(?:(?:article|art\.?|chapitre|titre)\s+\S+\s*[-–.:]\s*|\S+\s*[-–.]\s*)?(?:le |les )?(?:(?:logement|bien|lieux|locaux)(?: meublee?s?| vides?| nue?s?| loue(?:e|s|es)?)?|objet(?: du (?:contrat|bail))?|designation|description)\s*:(?:[^\n]|\n(?![^\n:]{0,40}:)){0,160}?(?=\b\d{1,4}(?:\s?(?:bis|ter))?,?\s+(?:rue|avenue|boulevard|allee|chemin|impasse|place|route|quai|cours|square|residence|passage|promenade|faubourg)\b)/gm,
+      /^\s*(?:(?:article|art\.?|chapitre|titre)[ \t]+\S+[ \t]*[-–.:][ \t]*|\S+[ \t]*[-–.][ \t]*)?(?:le |les )?(?:(?:logement|bien|lieux|locaux)(?: meublee?s?| vides?| nue?s?| loue(?:e|s|es)?)?|objet(?: du (?:contrat|bail))?|designation|description)\s*:(?:[^\n]|\n(?![^\n:]{0,40}:)){0,160}?(?=\b\d{1,4}(?:\s?(?:bis|ter))?,?\s+(?:rue|avenue|boulevard|allee|chemin|impasse|place|route|quai|cours|square|residence|passage|promenade|faubourg)\b)/gm,
       /\b(?:le |les )?(?:logement|bien|lieux|locaux)(?: loue(?:e|s|es)?)? (?:est|sont|consiste en)\b(?:[^\n]|\n(?![^\n:]{0,40}:)){0,160}?(?=\b\d{1,4}(?:\s?(?:bis|ter))?,?\s+(?:rue|avenue|boulevard|allee|chemin|impasse|place|route|quai|cours|square|residence|passage|promenade|faubourg)\b)/gm,
       /\badresse\s*:\s*(?=\d{1,4}(?:\s?(?:bis|ter))?,?\s+(?:rue|avenue|boulevard|allee|chemin|impasse|place|route|quai|cours|square|residence|passage|promenade|faubourg)\b)/g,
-      ...(comMode ? [/(?:immeuble|batiment|ensemble immobilier|centre commercial|galerie marchande)s?,?\s+(?:situee?s?|sise?s?)(?:\s+au|\s+a|\s*:)?/g, /\blocal commercial,?\s+(?:situee?s?|sise?s?)(?:\s+au|\s+a|\s*:)?/g] : [])
+      ...(comMode ? [/(?:immeuble|batiment|ensemble immobilier|centre commercial|galerie marchande)s?,?\s+(?:situee?s?|sise?s?)(?:\s+au|\s+a|\s*:)?/g, /\blocal commercial,?\s+(?:situee?s?|sise?s?)(?:\s+au|\s+a|\s*:)?/g] : []),
+      /\b(?:appartement|maison|studio|logement|pavillon|boutique|local|locaux|magasin|atelier|entrepot|bureaux?|cellule)\b[^.\n:]{0,80}?(?:,\s*|\s+au\s+)(?=\d{1,4}(?:\s?(?:bis|ter))?,?\s+(?:rue|avenue|boulevard|allee|chemin|impasse|place|route|quai|cours|square|residence|passage|promenade|faubourg)\b)/g
     ], (b, to, a) => {
+      if (!/:/.test(G.slice(a, b)) && /\b(?:demeurant|domicil\w*|siege|bailleu\w*|locataires?|preneurs?|proprietaires?|caution|garant|mandataire|agence)\b/.test(G.slice(a, b))) return null;
       if (/^adresse\s*:/.test(G.slice(a, b)) && (!/designation|logement|lieux|\bbien\b|locaux|local|appartement|maison|studio/.test(G.slice(Math.max(0, a - 250), a)) || /bailleu|locataire|preneur|proprietaire|caution|garant|mandataire|agence|siege|domicil|demeurant/.test(G.slice(Math.max(0, a - 120, G.lastIndexOf('. ', a)), a)))) return null;
       const v = addrFrom(b); if (!v) return null; const k = T.indexOf(v.slice(-6), b); return { v, b: k >= 0 && k < b + 300 ? k + 6 : b + 40 }; }, 260);
     if (ad) {
@@ -618,7 +656,7 @@
       if (m) x = x.slice(0, m.index);
       x = x.replace(/\s*\n\s*/g, ' ').replace(/[\s,;:.\-]+$/, '').replace(/\s+et$/i, '').trim();
       x = x.replace(/soci[ée]t[ée] civile immobili[èe]re\s+/i, 'SCI ');
-      x = x.replace(/^(?:[Ll]a|[Ll]e|[Ll]')\s*(?:soci[ée]t[ée]\s+)?(?:d[ée]nomm[ée]e\s+)?(?=(?:SCI|SARL|SAS|SASU|SA|EURL|SNC|[A-ZÀ-Ý]{2,})\b)/, '');
+      x = x.replace(/^(?:(?:[Ll]a|[Ll]e|[Ll]')\s*(?:soci[ée]t[ée]\s+)?|[Ss]oci[ée]t[ée]\s+)(?:d[ée]nomm[ée]e\s+)?(?=(?:SCI|SARL|SAS|SASU|SA|EURL|SNC|[A-ZÀ-Ý]{2,})\b)/, '');
       return x.length >= 3 && x.length <= 120 && /[A-ZÀ-Ý]/.test(x) && !/^\[|soussign|ci-apres|^[a-zà-ÿ]/.test(x) ? x : null;
     };
     const partyAddr = s => {
@@ -643,8 +681,8 @@
     {
       // « ci-après dénommé le bailleur », et en tête du bail : « … (le Bailleur) », « …, bailleur, »
       const ROLE = /(?:(?:ci-?apres|ci-?dessous|ensemble|designee?s?|denommee?s?|appelee?s?|nommee?s?)[^\n.;]{0,40}?(?:«\s*|"\s*)?\b(?:le|la|les)\s+|\(\s*(?:ci-?apres\s+)?(?:le|la|les)\s+|,\s*(?:en qualite de\s+)?)(bailleu(?:r|rs|resse)s?|locataires?|colocataires?|preneurs?)\b/g;
-      const BND = /entre les soussignee?s\s*:?|soussignee?s\s*:|designation des parties|\bont comparu\s*:?|\ba comparu\s*:?|\bentre\s*:|\bentre\b|\bet\s*:|\bd'une part\b|\bd'autre part\b/g,
-        BN2 = /\n\s*(?:et|ET|Et)\s*(?::|,|\s+(?:(?:la|le|les|l')\s*)?(?=[A-ZÀ-Ý]|(?:soci[ée]t[ée]|monsieur|madame|mademoiselle|messieurs|mesdames|m\.|mme|mlle)\b))/g;
+      const BND = /entre les soussignee?s\s*:?|\ba la requete de\s*:?|soussignee?s\s*:|designation des parties|\bont comparu\s*:?|\ba comparu\s*:?|\bentre\s*:|\bentre\b|\bet\s*:|\bd'une part\b|\bd'autre part\b/g,
+        BN2 = /\n\s*(?:et|ET|Et)\s*(?::|,|\s+(?=(?:(?:la|le|les|l')\s*)?(?:[A-ZÀ-Ý]|(?:soci[ée]t[ée]|monsieur|madame|mademoiselle|messieurs|mesdames|m\.|mme|mlle)(?![a-zà-ÿ]))))/g;
       let m, prevEnd = 0;
       while ((m = ROLE.exec(G))) {
         if (/^[(,]/.test(m[0]) && (m.index > 1500 || !(m[0][0] === '(' ? /^\s*\)/ : /^[ \t]*(?:[,.;)]|\n\s*(?:et\b|[A-ZÀ-Ý])|$)/).test(T.slice(m.index + m[0].length, m.index + m[0].length + 12)))) continue;
@@ -764,7 +802,7 @@
       else if ((m = /\b([1-7])\s+pieces?(?: principales)?\b(?!\s+(?:justificati|d'identite|jointe|annexe|a fournir|necessaire))/.exec(G))) put('pieces', Math.min(6, +m[1]), m.index, m.index + m[0].length);
       else if ((m = /\b(deux|trois|quatre|cinq|six|sept)\s+(?:\(\d\)\s+)?pieces(?: principales)?\b(?!\s+(?:justificati|d'identite|jointe|annexe|a fournir|necessaire))|\bd'(une)\s+(?:\(1\)\s+)?piece\b(?!\s+(?:justificati|d'identite|jointe|annexe|a fournir|necessaire))|\b(une)\s+piece principale\b/.exec(G))) put('pieces', Math.min(6, NB[m[1] || m[2] || m[3]]), m.index, m.index + m[0].length);
       else if ((m = /\bstudio\b/.exec(G))) put('pieces', 1, m.index, m.index + m[0].length);
-      const ap = /\bappartement\b|\bstudio\b/.exec(G), ma = /\bmaison (?:individuelle|de ville|mitoyenne|jumelee|independante|d'habitation)\b|\bune maison\b|\bpavillon\b/.exec(G);
+      const ap = /\bappartement\b|\bstudio\b/.exec(G), ma = /\bmaison (?:individuelle|de ville|mitoyenne|jumelee|independante|d'habitation)\b|\bune maison\b|(?:logement|bien|designation|type)\s*:\s*(?:une )?maison\b|\bpavillon\b/.exec(G);
       const th = /type d'habitat\s*:?\s*(?:immeuble\s+)?(collectif|individuel)\b(?!\s*-\s*(?:immeuble\s+)?(?:collectif|individuel))/.exec(G);
       if (th && !(ap && ma)) put('bien', th[1] === 'collectif' ? 'appartement' : 'maison', th.index, th.index + th[0].length);
       else if (ap && !ma) put('bien', 'appartement', ap.index, ap.index + ap[0].length);
@@ -797,7 +835,11 @@
       const v = R.type.v === 'meuble' ? 12 : R.bailleurType && R.bailleurType.v === 'societe' ? 72 : 36;
       R.duree = { v, page: R.type.page, ex: R.type.ex, how: 'deduit', note: 'durée habituelle pour ce type de bail : la durée n’a pas été trouvée dans le bail' };
     }
-    if (R.loyer && R.debut) {
+    if (R.loyer && R.loyer.depuis) {
+      const d = R.loyer.depuis, dit = d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/^1 /, '1er ');
+      R.loyer.note = (R.loyer.note ? R.loyer.note + ' ; ' : '') + (d > T0 ? `nouveau loyer prévu à compter du ${dit} : avant cette date, c’est l’ancien loyer qui s’applique` : `nouveau loyer depuis le ${dit}${(T0 - d) / 864e5 > 395 ? ` : s’il a été ${comMode ? 'indexé' : 'révisé'} depuis, indiquez le loyer actuel` : ''}`);
+      delete R.loyer.depuis;
+    } else if (R.loyer && R.debut) {
       const d = new Date(R.debut.v + 'T00:00:00');
       if ((T0 - d) / 864e5 > 395) R.loyer.note = (R.loyer.note ? R.loyer.note + ' ; ' : '') + `loyer à la signature, en ${d.getFullYear()} : s’il a été ${comMode ? 'indexé' : 'révisé'} depuis, indiquez le loyer actuel`;
     }
