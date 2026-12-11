@@ -1158,6 +1158,9 @@ Clés et valeurs :
 - dpe : classe énergie, une lettre de A à G
 - chauffage : "collectif", "chaudiere" (chaudière individuelle), "elec" (électrique), "pac" (pompe à chaleur) ou "autre"
 - copro : true si le logement est un appartement dans un immeuble collectif, false si c'est une maison individuelle
+- bien : "appartement" ou "maison"
+- surface : surface habitable en m², nombre (par exemple 48.5)
+- pieces : nombre de pièces principales, nombre (1 pour un studio)
 - ville : ville où le bail a été signé (« Fait à … »), texte
 Exemple de réponse : {"loyer": {"v": 650, "page": 2, "lu": "six cent cinquante euros (650 €)", "doute": false}, "dpe": null}${typed ? `
 
@@ -1205,6 +1208,8 @@ function bFromIA(j, numPages) {
   { const o = get('dpe'); const v = o ? String(o.v).trim().toUpperCase() : ''; if (/^[A-G]$/.test(v)) put('dpe', v, o); }
   one('chauffage', ['collectif', 'chaudiere', 'elec', 'pac', 'autre']);
   { const o = get('copro'); if (o && typeof o.v === 'boolean') put('copro', o.v, o); }
+  one('bien', ['appartement', 'maison']); amt('surface', 8, 1000);
+  { const o = get('pieces'); const n = o ? parseInt(o.v, 10) : NaN; if (n >= 1 && n <= 30) put('pieces', Math.min(6, n), o); }
   str('ville', 60);
   const rv = get('revision');
   if (rv && /^(\d{1,2})\s*[\/.-]\s*(\d{1,2})$|anniv/i.test(String(rv.v).trim())) { put('clause', true, rv); iaRevDate(rv, F, put); }

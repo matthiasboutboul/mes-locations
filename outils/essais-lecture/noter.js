@@ -1,0 +1,18 @@
+// Essais du lecteur de bail sur des baux entièrement fictifs, avec les bonnes réponses.
+// Lancer depuis la racine du dépôt :  node outils/essais-lecture/noter.js
+// Ajouter « --controle » pour le jeu de contrôle (d'autres tournures). Pour juger une nouvelle correction, écrivez d'abord de nouveaux baux fictifs, notez-les, puis corrigez.
+// N'y mettez jamais un vrai bail : ces fichiers sont publics.
+const L = require('../../js/lecture-bail.js'), today = new Date(2026, 11, 11);
+const corpus = process.argv.includes('--controle') ? require('./baux-controle.js') : [...require('./baux-commerciaux.js'), ...require('./baux-habitation.js')];
+let ok = 0, tot = 0; const fails = {};
+for (const c of corpus) {
+  const r = L.lire(c.pages, { today, com: !!c.com }), bad = [];
+  for (const [k, want] of Object.entries(c.e)) {
+    tot++; const f = r.fields[k], v = f && f.v;
+    const good = want instanceof RegExp ? typeof v === 'string' && want.test(v) : typeof want === 'number' ? typeof v === 'number' && Math.abs(v - want) < 0.005 : v === want;
+    if (good) ok++; else { bad.push(`${k} : lu ${JSON.stringify(v)}, attendu ${want instanceof RegExp ? want : JSON.stringify(want)}`); fails[k] = (fails[k] || 0) + 1; }
+  }
+  console.log(`${c.n.padEnd(62)} ${r.kind.padEnd(11)} ${bad.length ? bad.length + ' erreur(s)' : 'tout bon'}`); for (const b of bad) console.log('      ' + b);
+}
+console.log(`\nCases justes : ${ok}/${tot} (${Math.round(100 * ok / tot)} %)` + (Object.keys(fails).length ? '\nCases manquées : ' + Object.entries(fails).sort((a, b) => b[1] - a[1]).map(([k, n]) => k + ' ' + n).join(', ') : ''));
+process.exitCode = ok === tot ? 0 : 1;

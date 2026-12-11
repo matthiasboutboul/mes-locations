@@ -16,3 +16,5 @@ La lecture se fait entièrement dans le navigateur, avec des logiciels libres h�
 
 - `js/bail-pdf.js` : lecture du PDF (pdf.js) et des pages scannées (Tesseract) ;
 - `js/lecture-bail.js` : repérage des renseignements dans le texte du bail.
+
+Pour vérifier le lecteur après une modification : `node outils/essais-lecture/noter.js` (et `--controle`). Ces essais utilisent uniquement des baux fictifs, avec les bonnes réponses : n'y mettez jamais un vrai bail, car ce dépôt est public.
