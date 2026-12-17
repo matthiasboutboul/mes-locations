@@ -170,6 +170,9 @@ footer{padding-block:0 40px;font-size:15px;color:var(--muted)}
 .pdfbox.drag{border-color:var(--acc);border-style:solid}
 .pdfbox h3{font-size:19px;margin:0 0 4px}
 .pdfbox progress{display:block;width:100%;height:12px;margin:10px 0 6px;accent-color:var(--slate)}
+.btn.vbtn{display:flex;width:fit-content;max-width:100%;margin-top:6px}
+.tbl input[readonly]{background:var(--tint);border-style:dashed}
+.pdfbox .bcolle{margin-top:6px}.pdfbox .bcolle label{display:block;margin:2px 0 6px}.pdfbox .bcolle .btns{margin-top:8px}
 .btn.sm{min-height:38px;padding:4px 12px;font-size:15px}
 .frombail input,.frombail select{background:var(--ocht);border-color:var(--ochre)}
 .check.frombail{background:var(--ocht);border-radius:8px;padding:6px 8px}
@@ -371,6 +374,16 @@ function etat(l, ym) {
   else s = t < ech ? 'avenir' : days(ech, t) <= 10 ? 'attendu' : 'impaye';
   return { du, r, s, ech, date: p.date || '', f: o.f, loc: o.loc, a: o.a, b: o.b, over };
 }
+/* Loyer payé en plusieurs fois : p.vers = [{ m: montant, d: date }], du plus ancien au plus récent.
+   Le montant reçu (recu) en est la somme et la date (date) celle du dernier versement : le reste de l'outil,
+   et les sauvegardes des versions précédentes, restent valables. */
+const versOf = p => p && Array.isArray(p.vers) && p.vers.length > 1 ? p.vers.map(v => ({ m: +(v && v.m) || 0, d: String((v && v.d) || '') })) : p && +p.recu > 0 ? [{ m: +p.recu, d: p.date || '' }] : [];
+function setVers(k, list) {
+  const p = Object.assign({}, S.pay[k]); delete p.vers; delete p.recu; delete p.date;
+  list = list.filter(v => +v.m > 0).map(v => ({ m: r2(+v.m), d: v.d || '' })).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
+  if (list.length) { p.recu = r2(list.reduce((t, v) => t + v.m, 0)); const d = list[list.length - 1].d; if (d) p.date = d; if (list.length > 1) p.vers = list; }
+  if (Object.keys(p).length) S.pay[k] = p; else delete S.pay[k];
+}
 function impayes() {
   const t = today(), cur = ymOf(t), out = [];
   for (const l of S.logements) { const P = periods(l); if (!P.length) continue;
@@ -566,16 +579,16 @@ function render() {
   $$('[data-rev]').forEach(revCalc); chCalc(); depCalc(); ui.flash = null;
   if (ui.revFocus) { const c = $(`[data-rev="${CSS.escape(ui.revFocus)}"]`); if (c) c.scrollIntoView(); ui.revFocus = null; }
   if (ui.pick) { ui.pick = false; const i = $('#bailF'); if (i) try { i.click(); } catch (e) {} }
-  if (ui.rePdf) { const f = ui.rePdf; ui.rePdf = null; if ($('#logForm')) bailFile(f); }
+  if (ui.rePdf) { const f = ui.rePdf; ui.rePdf = null; if ($('#logForm')) bailRun(f); }
 }
 const exBanner = () => S.logements.some(l => l.exemple) ? `<div class="banner"><p><b>Exemple.</b> Les biens marqués « Exemple » sont fictifs : ils montrent l’outil en cours d’utilisation.</p><button class="btn" data-act="clearex">Supprimer l’exemple et commencer</button></div>` : '';
-const emptyCard = () => `<section class="card"><h2>Commencez par un logement ou un local commercial</h2><p>Indiquez son adresse, son locataire et son loyer. Le reste se calcule ensuite : loyers du mois, quittances, révision, échéances.</p><div class="btns"><button class="btn" data-act="add">Ajouter un logement</button><button class="btn line" data-act="addpdf">Ajouter avec le bail (PDF)</button><button class="btn line" data-act="addcom">Ajouter un local commercial</button>${S.logements.length ? '' : '<button class="btn line" data-act="demo">Voir un exemple</button>'}</div></section>`;
+const emptyCard = () => `<section class="card"><h2>Commencez par un logement ou un local commercial</h2><p>Indiquez son adresse, son locataire et son loyer. Le reste se calcule ensuite : loyers du mois, quittances, révision, échéances.</p><div class="btns"><button class="btn" data-act="add">Ajouter un logement</button><button class="btn line" data-act="addpdf">Ajouter avec le bail</button><button class="btn line" data-act="addcom">Ajouter un local commercial</button>${S.logements.length ? '' : '<button class="btn line" data-act="demo">Voir un exemple</button>'}</div></section>`;
 const exChip = l => l.exemple ? '<span class="chip">Exemple</span>' : '';
 const stampHTML = (e, k) => `<span class="stamp s-${e.s}${ui.flash && ui.flash === k ? ' new' : ''}">${LAB[e.s]}</span>`;
-function actHTML(l, ym, e) {
+function actHTML(l, ym, e, tab) {
   const d = `data-id="${esc(l.id)}" data-ym="${esc(ym)}"`;
   if (e.s === 'paye') return `<button class="btn line" data-act="quit" ${d}>Quittance</button>`;
-  if (e.s === 'partiel') return `<button class="btn" data-act="full" ${d}>Solde reçu</button><button class="btn line" data-act="quit" ${d}>Reçu</button>`;
+  if (e.s === 'partiel') return `<button class="btn" data-act="full" ${d}>Solde reçu</button>${tab ? `<button class="btn line" data-act="vers" data-k="${esc(l.id + '|' + ym)}">Autre versement</button>` : ''}<button class="btn line" data-act="quit" ${d}>Reçu</button>`;
   if (e.s === 'rien') return '';
   return `<button class="btn" data-act="full" ${d}>Marquer payé</button>`;
 }
@@ -690,12 +703,12 @@ function vAccueil() {
 /* ---------- Mes biens (logements et locaux commerciaux) ---------- */
 function vLogements() {
   if (ui.edit) { const nw = ui.edit === 'new' || ui.edit === 'newcom', l = nw ? null : S.logements.find(x => x.id === ui.edit); if (l || nw) return l && isCom(l) || ui.edit === 'newcom' ? comForm(l) : logForm(l); ui.edit = null; }
-  let h = exBanner() + `<div class="lhead"><h2>Mes logements</h2><div class="btns" style="margin:0"><button class="btn" data-act="add">Ajouter un logement</button><button class="btn line" data-act="addpdf">Ajouter avec le bail (PDF)</button></div></div>`;
+  let h = exBanner() + `<div class="lhead"><h2>Mes logements</h2><div class="btns" style="margin:0"><button class="btn" data-act="add">Ajouter un logement</button><button class="btn line" data-act="addpdf">Ajouter avec le bail</button></div></div>`;
   if (!S.logements.length) return h + emptyCard();
   const H = S.logements.filter(l => !isCom(l)), C = S.logements.filter(isCom);
   h += H.length ? H.map(lcard).join('') : '<p class="muted">Aucun logement d’habitation pour l’instant.</p>';
   if (!LCM.d && !LCM.err && H.some(l => l.surface > 0)) setTimeout(marcheLoad, 0);
-  h += `<div class="lhead" style="margin-top:30px"><h2>Mes locaux commerciaux</h2><div class="btns" style="margin:0"><button class="btn" data-act="addcom">Ajouter un local commercial</button><button class="btn line" data-act="addcompdf">Ajouter avec le bail (PDF)</button></div></div>`;
+  h += `<div class="lhead" style="margin-top:30px"><h2>Mes locaux commerciaux</h2><div class="btns" style="margin:0"><button class="btn" data-act="addcom">Ajouter un local commercial</button><button class="btn line" data-act="addcompdf">Ajouter avec le bail</button></div></div>`;
   return h + (C.length ? C.map(lcardCom).join('') : `<section class="card"><p class="mb0">Une boutique, un bureau ou un atelier loué à un commerçant, un artisan ou une entreprise se gère ici. L’outil suit les loyers (au mois ou au trimestre, avec ou sans TVA), l’indexation sur l’ILC, l’ILAT ou l’ICC, et les dates du bail commercial : échéances de trois ans, fin du bail, charges.</p></section>`);
 }
 function lcardCom(l) {
@@ -833,14 +846,15 @@ function lcard(l) {
 const F = (id, label, ctrl, hint) => `<div class="f"><label for="${id}">${label}</label>${ctrl}${hint ? `<span class="hint">${hint}</span>` : ''}</div>`;
 const opt = (v, cur, lab) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(lab)}</option>`;
 const pdfBox = isNew => `<div class="pdfbox" id="pdfBox">
-   <div id="pdfIntro"><h3>${isNew ? 'Le bail est en PDF ?' : 'Vous avez le bail en PDF ?'}</h3>
+   <div id="pdfIntro"><h3>${isNew ? 'Vous avez le bail ?' : 'Vous avez le bail sous la main ?'}</h3>
     <p class="mb0">${isNew ? 'L’outil le lit et remplit les cases pour vous. Vous vérifiez, puis vous enregistrez.' : 'L’outil le lit et complète les cases vides. Il ne change pas ce qui est déjà rempli : il vous montre seulement les différences.'}</p>
-    <div class="btns"><button type="button" class="btn${isNew ? '' : ' line'}" data-act="bailpick">Lire le bail (PDF)</button></div>
-    <p class="small muted mb0" style="margin-top:8px">Le fichier reste sur votre ordinateur : il n’est envoyé nulle part. Un bail scanné se lit aussi, en quelques secondes par page. Vous pouvez aussi faire glisser le fichier ici.</p></div>
+    <div class="btns"><button type="button" class="btn${isNew ? '' : ' line'}" data-act="bailpick">Lire le bail</button></div>
+    <p class="small muted mb0" style="margin-top:8px">En PDF, en document Word, ou en photos des pages (une photo par page : choisissez-les toutes ensemble). Le fichier reste sur votre ordinateur : il n’est envoyé nulle part. Un bail scanné ou photographié se lit en quelques secondes par page. Vous pouvez aussi faire glisser le fichier ici.</p>
+    <details class="bcolle"><summary>Ou coller le texte du bail</summary><label for="bailTxt" class="small">Copiez le texte du bail (depuis un e-mail ou un document) et collez-le ici :</label><textarea id="bailTxt" rows="6"></textarea><div class="btns"><button type="button" class="btn sm" data-act="bailtexte">Lire ce texte</button></div></details></div>
    <div id="pdfProg" hidden><p class="mb0"><b id="pdfTxt" role="status">Lecture du bail…</b></p><progress id="pdfBar" max="1"></progress><p class="small muted mb0" id="pdfHint"></p>
     <div class="btns"><button type="button" class="btn sm line" data-act="bailstop">Arrêter</button></div></div>
    <div id="pdfRes" hidden></div>
-   <input type="file" id="bailF" accept="application/pdf,.pdf" class="sr" tabindex="-1" aria-hidden="true">
+   <input type="file" id="bailF" accept="application/pdf,.pdf,image/*,.jpg,.jpeg,.png,.webp,.heic,.docx,.odt,.txt,text/plain" multiple class="sr" tabindex="-1" aria-hidden="true">
   </div>`;
 function logForm(l) {
   const isNew = !l, prev = S.logements.filter(x => !x.exemple).slice(-1)[0], v = l || newLog(prev);
@@ -991,8 +1005,8 @@ function delLog(id) {
   delete S.depart[id]; delete S.revs[id]; S.dep = S.dep.filter(d => d.log !== id);
 }
 
-/* ---------- Lecture du bail en PDF ---------- */
-const BL = { ctrl: null, libP: null, last: null };
+/* ---------- Lecture du bail : PDF, photos des pages, document Word ou texte ---------- */
+const BL = { ctrl: null, libP: null, last: null, src: null, rot: 0 };
 const loadJs = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error(src)); document.head.appendChild(s); });
 const bailLibs = () => BL.libP || (BL.libP = Promise.all([window.AtlasPDF ? 0 : loadJs('js/bail-pdf.js'), window.LectureBail ? 0 : loadJs('js/lecture-bail.js')])
   .then(() => { if (!window.AtlasPDF || !window.LectureBail) throw new Error('absent'); }).catch(e => { BL.libP = null; throw e; }));
@@ -1018,13 +1032,16 @@ const bEmpty = (k, el, isNew) => { if (isNew) return !el.dataset.touched; const 
   if (el.type === 'checkbox' || ['jour', 'duree', 'type', 'chargesMode', 'zone', 'bailleurType', 'periode', 'indice', 'indexation'].includes(k)) return false;
   if (BMONEY.includes(k)) return !c || num(c) === 0; if (k === 'trim' || k === 'idxAn') return c === '0'; return c === ''; };
 const bSet = (el, v) => { if (el.type === 'checkbox') el.checked = v; else el.value = v; };
+// « page 3 », « photo 3 », rien pour un texte collé d'un seul tenant.
+const bPg = n => !n ? '' : BL.src && BL.src.kind === 'photo' ? 'photo ' + n : BL.src && BL.src.one ? '' : 'page ' + n;
 function bMark(el, f) {
   const box = el.closest('.f') || el.closest('.check'); if (!box) return;
   const chk = box.classList.contains('check'), old = chk ? box.nextElementSibling : box.querySelector('.bailnote');
   if (old && old.classList.contains('bailnote')) old.remove();
   box.classList.add('frombail');
   const n = document.createElement(chk ? 'p' : 'span'); n.className = chk ? 'small bailnote' : 'hint bailnote';
-  n.textContent = `${f.how === 'deduit' ? 'Déduit du bail' : f.how === 'ia' ? 'Lu par Claude dans le bail' : 'Lu dans le bail'}, page ${f.page} : « ${f.ex} »${f.note ? ` (${f.note})` : ''}`;
+  const pg = bPg(f.page);
+  n.textContent = `${f.how === 'deduit' ? 'Déduit du bail' : f.how === 'ia' ? 'Lu par Claude dans le bail' : 'Lu dans le bail'}${pg ? ', ' + pg : ''} : « ${f.ex} »${f.note ? ` (${f.note})` : ''}`;
   if (chk) box.after(n); else box.appendChild(n);
 }
 function bailUI(state, html) {
@@ -1032,45 +1049,79 @@ function bailUI(state, html) {
   i.hidden = state !== 'intro'; p.hidden = state !== 'prog'; r.hidden = state !== 'res';
   if (state === 'res') { r.innerHTML = html; typo(r); const h = r.querySelector('[tabindex="-1"]'); if (h) { h.focus({ preventScroll: true }); } $('#pdfBox').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
 }
-const bErr = (m, retry) => bailUI('res', `<p class="note warn" role="alert" tabindex="-1">${esc(m)}</p><div class="btns">${retry ? '<button type="button" class="btn sm" data-act="bailia">Réessayer avec Claude</button>' : ''}<button type="button" class="btn sm line" data-act="bailpick">Choisir un autre fichier</button></div>`);
+const bErr = (m, retry, scan) => bailUI('res', `<p class="note warn" role="alert" tabindex="-1">${esc(m)}</p><div class="btns">${retry ? '<button type="button" class="btn sm" data-act="bailia">Réessayer avec Claude</button>' : ''}${scan ? '<button type="button" class="btn sm" data-act="bailscan">Relire comme un scan</button>' : ''}<button type="button" class="btn sm line" data-act="bailpick">Choisir un autre fichier</button></div>`);
 function bProgress(p) {
   const bar = $('#pdfBar'), t = $('#pdfTxt'), h = $('#pdfHint'); if (!bar) return;
-  if (p.phase === 'load') { t.textContent = 'Ouverture du fichier…'; bar.removeAttribute('value'); }
+  const ph = BL.src && BL.src.kind === 'photo', sc = ph ? 'Bail en photo' : BL.force ? 'Relecture comme un scan' : 'Bail scanné';
+  if (p.phase === 'load') { t.textContent = ph ? 'Ouverture des photos…' : 'Ouverture du fichier…'; bar.removeAttribute('value'); }
   else if (p.phase === 'text') { t.textContent = `Lecture de la page ${p.page} sur ${p.total}…`; bar.value = p.page / p.total; }
-  else if (p.phase === 'ocr-init') { t.textContent = `Bail scanné : préparation de la lecture (${p.total} page${p.total > 1 ? 's' : ''})…`; bar.removeAttribute('value');
+  else if (p.phase === 'ocr-init') { t.textContent = `${sc} : préparation de la lecture (${p.total} ${ph ? 'photo' : 'page'}${p.total > 1 ? 's' : ''})…`; bar.removeAttribute('value');
     h.textContent = 'Comptez quelques secondes par page. La première fois, l’outil charge aussi la reconnaissance du texte (environ 5 Mo).'; }
-  else if (p.phase === 'ocr') { t.textContent = `Bail scanné : lecture de la page ${p.page} (${p.index} sur ${p.total})…`; bar.value = ((p.index - 1) + (p.ratio || 0)) / p.total; }
+  else if (p.phase === 'ocr') { t.textContent = ph ? `${sc} : lecture de la photo ${p.index} sur ${p.total}…` : `${sc} : lecture de la page ${p.page} (${p.index} sur ${p.total})…`; bar.value = ((p.index - 1) + (p.ratio || 0)) / p.total; }
 }
 // Texte tapé : toutes les pages (rapide). Pages scannées : les 60 premières seulement (quelques secondes chacune).
 const BMAXP = 500, BOCR = 60;
 const plages = a => { const r = []; for (const n of a) { const z = r[r.length - 1]; if (z && n === z[1] + 1) z[1] = n; else r.push([n, n]); }
   const t = r.map(([x, y]) => x === y ? `${x}` : `${x} à ${y}`); return t.length > 1 ? t.slice(0, -1).join(', ') + ' et ' + t[t.length - 1] : t[0]; };
-async function bailFile(file) {
-  const form = $('#logForm'); if (!form || !file || BL.ctrl) return;
-  if (!/\.pdf$/i.test(file.name || '') && file.type !== 'application/pdf') return bErr('Ce fichier n’est pas un PDF. Choisissez le bail au format PDF.');
-  if (file.size > 60e6) return bErr('Ce fichier est trop lourd (plus de 60 Mo). Essayez une version plus légère du PDF, ou remplissez les cases à la main.');
-  const ctrl = BL.ctrl = new AbortController(); BL.file = file;
+// Sorte de fichier : pdf, photo, word (.docx, .odt), texte (.txt) ; « ancien » pour .doc, .rtf, Pages.
+const bKind = f => { const n = f.name || '', t = f.type || '';
+  return /\.pdf$/i.test(n) || t === 'application/pdf' ? 'pdf' : /^image\//.test(t) || /\.(jpe?g|png|webp|gif|bmp|heic|heif|avif|tiff?)$/i.test(n) ? 'photo'
+    : /\.(docx|odt)$/i.test(n) || /wordprocessingml\.document|opendocument\.text$/.test(t) ? 'word' : /\.txt$/i.test(n) || t === 'text/plain' ? 'texte'
+    : /\.(doc|rtf|pages|wps)$/i.test(n) || /msword|rtf/.test(t) ? 'ancien' : ''; };
+function bailFile(files) {
+  files = [].concat(files || []).filter(Boolean); if (!files.length || !$('#logForm') || BL.ctrl) return;
+  const kinds = files.map(bKind);
+  if (files.length > 1 && !kinds.every(k => k === 'photo')) return bErr('Vous avez choisi plusieurs fichiers : l’outil lit un seul PDF ou document Word à la fois. Pour un bail en photos, choisissez seulement les photos des pages, toutes ensemble.');
+  const kind = kinds[0];
+  if (kind === 'ancien') return bErr('Ce document est dans un format que l’outil ne sait pas lire (.doc, .rtf ou Pages). Ouvrez-le avec votre traitement de texte, enregistrez-le en PDF (ou en .docx), puis choisissez ce nouveau fichier.');
+  if (!kind) return bErr('L’outil ne sait pas lire ce type de fichier. Choisissez le bail en PDF, en document Word (.docx), ou les photos des pages (JPEG ou PNG).');
+  if (files.some(f => f.size > 60e6)) return bErr(`${kind === 'photo' ? 'Une des photos est trop lourde' : 'Ce fichier est trop lourd'} (plus de 60 Mo). Essayez une version plus légère, ou remplissez les cases à la main.`);
+  return bailRun({ kind, files: kind === 'photo' ? files.slice().sort((a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true })) : files });
+}
+async function bailRun(src, opt = {}) {
+  const form = $('#logForm'); if (!form || !src || BL.ctrl) return;
+  const kind = src.kind, ctrl = BL.ctrl = new AbortController(); BL.src = src; BL.force = !!opt.force; BL.rot = 0;
   bailUI('prog'); bProgress({ phase: 'load' }); $('#pdfHint').textContent = '';
   const stop = $('[data-act=bailstop]'); if (stop) stop.focus({ preventScroll: true });
   try {
     try { await bailLibs(); } catch (e) { throw { code: 'lib' }; }
-    const out = await AtlasPDF.read(file, { signal: ctrl.signal, onProgress: bProgress, maxPages: BMAXP, ocrMax: BOCR, annexAt: LectureBail.annexes });
+    const o = { signal: ctrl.signal, onProgress: bProgress };
+    const out = kind === 'pdf' ? await AtlasPDF.read(src.files[0], Object.assign(o, { maxPages: BMAXP, ocrMax: BOCR, annexAt: LectureBail.annexes, force: !!opt.force }))
+      : kind === 'photo' ? await AtlasPDF.photo(src.files, Object.assign(o, { maxPages: BOCR }))
+      : kind === 'word' ? await AtlasPDF.office(src.files[0])
+      : kind === 'texte' ? await AtlasPDF.textFile(src.files[0]) : AtlasPDF.text(src.text);
     if (ctrl.signal.aborted || !document.body.contains(form)) return;
+    BL.rot = out.rotation || 0; src.one = kind !== 'pdf' && kind !== 'photo' && out.numPages === 1;
     applyBail(form, LectureBail.lire(out.pages, { today: today(), ocrPages: out.ocrPages, com: form.dataset.nature === 'commercial' }), out);
   } catch (e) {
     if (!document.body.contains(form)) return;
+    const N = kind === 'photo' && src.files.length > 1;
     if (e && e.name === 'AbortError') bErr('Lecture arrêtée. Vous pouvez choisir à nouveau le bail, ou remplir les cases à la main.');
-    else if (e && e.code === 'lib') bErr('La lecture des PDF n’est pas disponible dans cette copie de l’outil. Ouvrez « Mes locations » depuis son adresse habituelle sur Internet, ou remplissez les cases à la main.');
+    else if (e && e.code === 'lib') bErr('La lecture des baux n’est pas disponible dans cette copie de l’outil. Ouvrez « Mes locations » depuis son adresse habituelle sur Internet, ou remplissez les cases à la main.');
     else if (e && e.code === 'password') bErr('Ce PDF est protégé par un mot de passe : l’outil ne peut pas l’ouvrir. Remplissez les cases à la main.');
+    else if (e && e.code === 'image') bErr(`${N ? (e.pages && e.pages.length < src.files.length ? `La photo n° ${plages(e.pages)} ne s’ouvre pas` : 'Ces photos ne s’ouvrent pas') : 'Cette photo ne s’ouvre pas'} dans ce navigateur. C’est souvent le cas des photos d’iPhone au format HEIC : enregistrez la photo en JPEG (ou faites-en une capture d’écran), puis choisissez-la à nouveau.`);
+    else if (e && e.code === 'office') bErr('Ce document Word n’a pas pu être lu. Ouvrez-le avec votre traitement de texte et enregistrez-le en PDF, puis choisissez ce PDF.');
+    else if (kind === 'photo') bErr(`${N ? 'Ces photos n’ont' : 'Cette photo n’a'} pas pu être lue${N ? 's' : ''}. Réessayez, ou remplissez les cases à la main.`);
+    else if (kind === 'texte' || kind === 'colle') bErr('Ce texte n’a pas pu être lu. Remplissez les cases à la main.');
     else bErr('Ce PDF n’a pas pu être lu : il est peut-être abîmé. Essayez de l’enregistrer à nouveau en PDF, ou remplissez les cases à la main.');
   } finally { if (BL.ctrl === ctrl) BL.ctrl = null; }
+}
+function bailTexte() {
+  const t = $('#bailTxt'), v = t ? t.value : '';
+  if (!v.trim()) { if (t) t.focus(); return; }
+  bailRun({ kind: 'colle', text: v });
 }
 function applyBail(form, r, out) {
   const isNew = !form.dataset.id, E = form.elements, filled = [], diffs = [];
   $$('.frombail', form).forEach(x => x.classList.remove('frombail')); $$('.bailnote', form).forEach(x => x.remove());
   const comF = form.dataset.nature === 'commercial';
-  if (r.kind === 'manuscrit') return bManu();
-  if (r.kind === 'vide' || r.kind === 'pasbail') return bErr(r.kind === 'vide' ? 'Aucun texte n’a pu être lu dans ce PDF (pages blanches, ou scan illisible). Remplissez les cases à la main.' : 'Ce document ne ressemble pas à un bail : aucune case n’a été remplie.');
+  const kind = (BL.src && BL.src.kind) || 'pdf', ph = kind === 'photo', N = out.numPages > 1;
+  // PDF tapé où l'outil trouve peu de chose : c'est peut-être un scan avec un texte incrusté faux. On propose de relire les images.
+  const scanOk = kind === 'pdf' && !out.force && !out.ia && out.ocrPages.length < Math.min(out.numPages, BMAXP);
+  if (r.kind === 'manuscrit') return kind === 'pdf' || ph ? bManu() : bErr('Ce bail a des espaces à remplir laissés vides (c’est peut-être le modèle, pas le bail signé) : l’outil n’a rempli aucune case. Remplissez la fiche à la main, ou choisissez le bail signé.');
+  if (r.kind === 'vide') return bErr(ph ? `Aucun texte n’a pu être lu sur ${N ? 'ces photos' : 'cette photo'}. Reprenez la photo bien à plat et bien éclairée, la page entière dans le cadre, puis réessayez. Sinon, remplissez les cases à la main.`
+    : kind === 'pdf' ? 'Aucun texte n’a pu être lu dans ce PDF (pages blanches, ou scan illisible). Remplissez les cases à la main.' : 'Ce document ne contient pas (ou presque pas) de texte : ce n’est sans doute pas le bail. Choisissez un autre fichier, ou remplissez les cases à la main.', false, scanOk);
+  if (r.kind === 'pasbail') return bErr(`Ce document ne ressemble pas à un bail : aucune case n’a été remplie.${scanOk ? ' Si c’est un bail scanné, l’outil peut relire l’image des pages (plus lent).' : ''}`, false, scanOk);
   // Un bail commercial lu depuis la fiche d'un logement, ou l'inverse : on ne remplit rien, on propose la bonne fiche.
   if (!comF && r.kind === 'commercial') return bailUI('res', `<p class="note warn" role="alert" tabindex="-1">Ce document est un bail commercial (Code de commerce) : aucune case de cette fiche de logement n’a été remplie.${isNew ? ' Créez plutôt la fiche d’un local commercial : l’outil y lira ce bail.' : ''}</p><div class="btns">${isNew ? '<button type="button" class="btn sm" data-act="bailcom">Créer un local commercial avec ce bail</button>' : ''}<button type="button" class="btn sm line" data-act="bailpick">Choisir un autre fichier</button></div>`);
   if (comF && !r.com) return bErr(r.kind === 'mobilite' ? 'Ce document est un bail mobilité (logement meublé) : ce n’est pas un bail commercial. Aucune case n’a été remplie.' : 'Ce document ressemble à un bail d’habitation (loi du 6 juillet 1989) : aucune case de cette fiche de local commercial n’a été remplie. Pour un logement, créez plutôt une fiche de logement.');
@@ -1088,7 +1139,7 @@ function applyBail(form, r, out) {
   if (miss.length && found) h += `<p>Pas trouvé dans le bail : ${miss.map(k => BM[k]).join(', ')}. Complétez ces cases à la main si besoin.</p>`;
   if (diffs.length) h += `<h3>Le bail ne dit pas la même chose que la fiche</h3><p class="small mb0">Ces cases n’ont pas été modifiées.${diffs.includes('loyer') ? ` Pour le loyer, c’est normal s’il a été ${comF ? 'indexé' : 'révisé'} depuis la signature.` : ''}</p><ul class="bdiff">${diffs.map(k => {
     const f = r.fields[k], el = E[k], c = el.type === 'checkbox' ? el.checked : el.value.trim();
-    return `<li><span><b>${esc(bLab(k, comF))}</b> : bail ${esc(bShow(k, f.v))} (page ${f.page}) · fiche ${esc(c === '' ? 'vide' : bShow(k, BMONEY.includes(k) ? num(c) : c))}</span><button type="button" class="btn sm line" data-act="bailuse" data-k="${esc(k)}">Prendre la valeur du bail</button></li>`; }).join('')}</ul>`;
+    return `<li><span><b>${esc(bLab(k, comF))}</b> : bail ${esc(bShow(k, f.v))}${bPg(f.page) ? ` (${bPg(f.page)})` : ''} · fiche ${esc(c === '' ? 'vide' : bShow(k, BMONEY.includes(k) ? num(c) : c))}</span><button type="button" class="btn sm line" data-act="bailuse" data-k="${esc(k)}">Prendre la valeur du bail</button></li>`; }).join('')}</ul>`;
   const W = [];
   if (comF && r.kind === 'professionnel') W.push('Ce document ressemble à un bail professionnel (professions libérales) : ses règles ne sont pas celles du bail commercial (6 ans au moins, pas de droit au renouvellement). Vérifiez chaque case avec soin.');
   else if (!comF && r.kind === 'professionnel') W.push('Ce document ressemble à un bail professionnel. Cet outil est prévu pour les logements loués à des particuliers et pour les locaux commerciaux : vérifiez chaque case avec soin.');
@@ -1098,14 +1149,18 @@ function applyBail(form, r, out) {
   W.push(...r.warn);
   const lf = r.fields.loyer; if (lf && filled.includes('loyer') && /signature/.test(lf.note || '')) W.push(`Le loyer lu (${eur(lf.v)}) est celui de la signature du bail. S’il a été ${comF ? 'indexé' : 'révisé'} depuis, mettez le loyer actuel dans la case.`);
   const anx = r.annexes, inB = n => !anx || n < anx.de, unread = out.unreadPages.filter(inB), skip = (out.skippedPages || []).filter(inB);
-  if (unread.length) W.push(`${unread.length > 1 ? 'Les pages ' + plages(unread) + ' n’ont' : 'La page ' + unread[0] + ' n’a'} pas pu être lue${unread.length > 1 ? 's' : ''} : vérifiez ce qu’elle${unread.length > 1 ? 's' : ''} contien${unread.length > 1 ? 'nent' : 't'}.`);
-  if (out.ocrFailed) W.push('Les pages scannées n’ont pas pu être lues sur cet appareil.');
-  else if (out.ocrPages.some(inB)) W.push('Bail scanné : le texte a été reconnu automatiquement et peut contenir des erreurs, surtout dans les chiffres. Comparez chaque montant avec le bail.');
+  const pw = ph ? 'photo' : 'page';
+  if (unread.length) W.push(`${unread.length > 1 ? `Les ${pw}s ${plages(unread)} n’ont` : `La ${pw} ${unread[0]} n’a`} pas pu être lue${unread.length > 1 ? 's' : ''} : vérifiez ce qu’elle${unread.length > 1 ? 's' : ''} contien${unread.length > 1 ? 'nent' : 't'}.`);
+  if (out.ocrFailed) W.push(ph ? 'Les photos n’ont pas pu être lues sur cet appareil.' : 'Les pages scannées n’ont pas pu être lues sur cet appareil.');
+  else if (out.ocrPages.some(inB)) W.push(`${ph ? 'Bail en photo' : 'Bail scanné'} : le texte a été reconnu automatiquement et peut contenir des erreurs, surtout dans les chiffres. Comparez chaque montant avec le bail.`);
+  if (out.rotation) W.push(`${ph ? 'Les photos étaient' : 'Les pages scannées étaient'} ${out.rotation === 180 ? 'à l’envers' : 'de côté'} : l’outil les a tournées pour les lire.`);
   if (anx) W.push(`${anx.de === anx.a ? 'Page ' + anx.de : `Pages ${anx.de} à ${anx.a}`} : annexes du bail (diagnostics, état des lieux…). L’outil ne s’en sert pas pour remplir les cases.`);
   if (skip.length) W.push(`${skip.length > 1 ? 'Les pages ' + plages(skip) + ' sont scannées : elles n’ont' : 'La page ' + skip[0] + ' est scannée : elle n’a'} pas été lue${skip.length > 1 ? 's' : ''}. Au-delà de la page ${BOCR}, l’outil ne lit pas les pages scannées (trop long). Si une case reste vide, cherchez-la ${skip.length > 1 ? 'dans ces pages' : 'dans cette page'}.`);
-  if (out.truncated) W.push(`Le fichier a ${out.numPages} pages : seules les ${BMAXP} premières ont été lues.`);
+  if (out.truncated) W.push(ph ? `Vous avez choisi ${out.numPages} photos : seules les ${BOCR} premières ont été lues.` : `Le fichier a ${out.numPages} pages : seules les ${BMAXP} premières ont été lues.`);
   if (W.length) h += `<ul class="warns">${W.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
-  h += `<div class="btns"><button type="button" class="btn sm line" data-act="bailpick">Lire un autre fichier</button></div>`;
+  const few = scanOk && Object.keys(r.fields).length < 4;
+  if (few) h += `<p class="small">L’outil a trouvé peu de renseignements. Si ce PDF est un bail scanné, il peut relire l’image des pages (plus lent).</p>`;
+  h += `<div class="btns">${few ? '<button type="button" class="btn sm" data-act="bailscan">Relire comme un scan</button>' : ''}<button type="button" class="btn sm line" data-act="bailpick">Lire un autre fichier</button></div>`;
   bailUI('res', h);
 }
 function bailUse(k, btn) {
@@ -1124,7 +1179,7 @@ async function bIA() {
 }
 async function bManu() {
   const ia = await bIA(); if (!$('#logForm')) return;
-  if (!ia || !BL.file) return bErr(MANU);
+  if (!ia || !BL.src || !BL.src.files) return bErr(MANU);
   bailUI('res', `<p class="note" role="status" tabindex="-1">Ce bail a été rempli à la main. L’outil seul ne lit pas l’écriture manuscrite, mais Claude peut essayer de la lire. Les pages du bail lui seront envoyées, avec votre compte Claude.</p><div class="btns"><button type="button" class="btn" data-act="bailia">Lire l’écriture avec Claude</button><button type="button" class="btn sm line" data-act="bailpick">Choisir un autre fichier</button></div>`);
 }
 const bJpeg = c => new Promise(res => c.toBlob(res, 'image/jpeg', 0.85));
@@ -1297,7 +1352,7 @@ Texte des pages tapées à la machine du même bail, à utiliser aussi :
 ${typed}` : ''}`;
 }
 async function bailIA() {
-  const form = $('#logForm'), file = BL.file; if (!form || !file || BL.ctrl) return;
+  const form = $('#logForm'), src = BL.src; if (!form || !src || !src.files || BL.ctrl) return;
   const ia = await bIA(); if (!ia) return bErr(MANU);
   const ctrl = BL.ctrl = new AbortController(), MAXP = 12;
   bailUI('prog'); const t = $('#pdfTxt'), bar = $('#pdfBar'), hint = $('#pdfHint');
@@ -1305,7 +1360,8 @@ async function bailIA() {
   const stop = $('[data-act=bailstop]'); if (stop) stop.focus({ preventScroll: true });
   try {
     try { await bailLibs(); } catch (e) { throw { code: 'lib' }; }
-    const out = await AtlasPDF.read(file, { signal: ctrl.signal, ocr: false, images: true, imageWidth: 1800, maxPages: MAXP });
+    const io = { signal: ctrl.signal, ocr: false, images: true, imageWidth: 1800, maxPages: MAXP, rotation: BL.rot || 0 };
+    const out = src.kind === 'photo' ? await AtlasPDF.photo(src.files, io) : await AtlasPDF.read(src.files[0], io);
     if (!out.images.length) throw { code: 'noimg' };
     const max = Math.max(1, ia.lim.images.maxCount || 1), imgs = [], desc = [];
     let pages = out.images;
@@ -1329,21 +1385,21 @@ async function bailIA() {
     else if (c === 'rate_limited') bErr('Claude ne peut pas répondre pour le moment : la limite d’utilisation de votre compte est peut-être atteinte. Réessayez plus tard, ou remplissez la fiche à la main.', true);
     else if (c === 'session_expired') bErr('Votre connexion à Claude a expiré. Reconnectez-vous, puis réessayez.', true);
     else if (c === 'image_rejected' || c === 'prompt_too_large') bErr('Les pages de ce bail sont trop lourdes pour être envoyées à Claude. Remplissez la fiche à la main.');
-    else if (c === 'lib') bErr('La lecture des PDF n’est pas disponible dans cette copie de l’outil. Remplissez les cases à la main.');
+    else if (c === 'lib') bErr('La lecture des baux n’est pas disponible dans cette copie de l’outil. Remplissez les cases à la main.');
     else if (c === 'password') bErr('Ce PDF est protégé par un mot de passe : l’outil ne peut pas l’ouvrir. Remplissez les cases à la main.');
-    else if (c === 'pdf' || c === 'noimg') bErr('Les pages de ce PDF n’ont pas pu être préparées pour Claude. Remplissez la fiche à la main.');
+    else if (c === 'pdf' || c === 'noimg' || c === 'image') bErr(`Les pages de ${src.kind === 'photo' ? 'ces photos' : 'ce PDF'} n’ont pas pu être préparées pour Claude. Remplissez la fiche à la main.`);
     else bErr('Claude n’a pas réussi à lire ce bail. Vous pouvez réessayer, ou remplir la fiche à la main.', true);
   } finally { if (BL.ctrl === ctrl) BL.ctrl = null; }
 }
 
 /* ---------- Loyers ---------- */
 function trLoyer(l, ym) {
-  const e = etat(l, ym), k = l.id + '|' + ym, p = S.pay[k] || {}, ak = esc(k), nm = esc(l.nom);
+  const e = etat(l, ym), k = l.id + '|' + ym, p = S.pay[k] || {}, ak = esc(k), nm = esc(l.nom), nv = versOf(p).length;
   return `<tr data-row="${ak}"><td><b>${nm}</b>${exChip(l)}<br><span class="small muted">${esc(e.loc || '')}${parTrim(l) && e.f > 0 ? ` · ${e.f < 1 ? 'trimestre incomplet, au prorata' : 'loyer du trimestre'}` : e.f > 0 && e.f < 1 ? ' · mois incomplet, au prorata' : ''}${isCom(l) && l.tva ? ' · TVA comprise' : ''}</span></td>
   <td class="num"><input data-f="du" data-k="${ak}" inputmode="decimal" value="${nf2.format(e.du)}" aria-label="Montant dû, ${nm}"></td>
-  <td class="num"><input data-f="recu" data-k="${ak}" inputmode="decimal" value="${p.recu != null ? nf2.format(p.recu) : ''}" placeholder="0,00" aria-label="Montant reçu, ${nm}"></td>
-  <td><input type="date" data-f="date" data-k="${ak}" value="${esc(p.date || '')}" aria-label="Date de réception, ${nm}"></td>
-  <td class="st">${stampHTML(e, k)}</td><td class="act"><div class="btns" style="margin:0">${actHTML(l, ym, e)}</div></td></tr>`;
+  <td class="num"><input data-f="recu" data-k="${ak}" inputmode="decimal" value="${p.recu != null ? nf2.format(p.recu) : ''}" placeholder="0,00" aria-label="Montant reçu, ${nm}"${nv > 1 ? ' readonly' : ''}>${nv > 1 ? `<button type="button" class="btn sm line vbtn" data-act="vers" data-k="${ak}">En ${nv} versements</button>` : ''}</td>
+  <td><input type="date" data-f="date" data-k="${ak}" value="${esc(p.date || '')}" aria-label="${nv > 1 ? 'Date du dernier versement' : 'Date de réception'}, ${nm}"${nv > 1 ? ' readonly' : ''}></td>
+  <td class="st">${stampHTML(e, k)}</td><td class="act"><div class="btns" style="margin:0">${actHTML(l, ym, e, true)}</div></td></tr>`;
 }
 function totLine(ym) { const L = S.logements.filter(l => dueOcc(l, ym).f > 0 || (S.pay[l.id + '|' + ym] || {}).recu);
   const du = sum(L, l => etat(l, ym).du), rc = sum(L, l => etat(l, ym).r); return `Total du mois : <b>${eur(rc)}</b> reçus sur ${eur(du)}.`; }
@@ -1370,13 +1426,14 @@ function vLoyers() {
 function payChange(t) {
   const k = t.dataset.k, [id, ym] = k.split('|'), l = S.logements.find(x => x.id === id); if (!l) return;
   const p = Object.assign({}, S.pay[k]), v = num(t.value), f = t.dataset.f;
+  if (versOf(p).length > 1 && f !== 'du') return;   // plusieurs versements : on les change dans leur fenêtre
   if (f === 'du') { if (isNaN(v) || Math.abs(v - calcDue(l, ym)) < 0.005) delete p.du; else p.du = r2(v); }
   if (f === 'recu') { if (isNaN(v) || v <= 0) { delete p.recu; delete p.date; } else { p.recu = r2(v); if (!p.date) p.date = iso(today()); } }
   if (f === 'date') { if (t.value) p.date = t.value; else delete p.date; }
   if (Object.keys(p).length) S.pay[k] = p; else delete S.pay[k];
   save();
   const tr = $(`[data-row="${CSS.escape(k)}"]`), e = etat(l, ym);
-  if (tr) { tr.querySelector('.st').innerHTML = stampHTML(e, ''); tr.querySelector('.act').innerHTML = `<div class="btns" style="margin:0">${actHTML(l, ym, e)}</div>`;
+  if (tr) { tr.querySelector('.st').innerHTML = stampHTML(e, ''); tr.querySelector('.act').innerHTML = `<div class="btns" style="margin:0">${actHTML(l, ym, e, true)}</div>`;
     const di = tr.querySelector('[data-f="date"]'); if (di && di !== t) di.value = p.date || ''; const du = tr.querySelector('[data-f="du"]'); if (du !== t) du.value = nf2.format(e.du); }
   const mt = $('#mTot'); if (mt) mt.innerHTML = totLine(ym); const yg = $('#yg'); if (yg) yg.innerHTML = yearGrid(+ym.slice(0, 4));
 }
@@ -1388,7 +1445,7 @@ function quitData(l, ym) {
     if (Math.abs(lo + ch + tv - e.du) > 0.005) { const k = lo + ch + tv ? e.du / (lo + ch + tv) : 0; if (k) { lo = r2(lo * k); tv = r2(tv * k); ch = r2(e.du - lo - tv); } else { lo = r2(e.du); ch = 0; tv = 0; } } }
   else if (Math.abs(lo + ch - e.du) > 0.005) { const tot = t.loyer + t.charges; lo = tot ? r2(e.du * t.loyer / tot) : r2(e.du); ch = r2(e.du - lo); }
   const y = +ym.slice(0, 4), m = +ym.slice(5, 7);
-  return { e, lo, ch, tv, from: e.a || new Date(y, m - 1, 1), to: e.b || new Date(y, m, 0), tenant: e.loc || l.locataire, partial: e.s === 'partiel', paid: pd(e.date) || today() };
+  return { e, lo, ch, tv, from: e.a || new Date(y, m - 1, 1), to: e.b || new Date(y, m, 0), tenant: e.loc || l.locataire, partial: e.s === 'partiel', paid: pd(e.date) || today(), vers: versOf(S.pay[l.id + '|' + ym]) };
 }
 function quitPaper(l, ym) {
   const q = quitData(l, ym), b = l.bailleur || '(nom du propriétaire)', who = q.tenant || '(nom du locataire)', per = `du ${fd(q.from)} au ${fd(q.to)}`;
@@ -1400,7 +1457,7 @@ function quitPaper(l, ym) {
   <div class="pm"><div><b>${com ? 'Bailleur' : 'Propriétaire'}</b><br>${esc(b)}${l.bailleurAdr ? '<br>' + esc(l.bailleurAdr) : ''}</div><div><b>Locataire</b><br>${esc(who)}${l.adresse ? '<br>' + esc(l.adresse) : ''}</div></div>
   <p><b>${com ? 'Local loué' : 'Logement loué'} :</b> ${esc(l.adresse || l.nom)}</p><p>${body}</p>
   <table><tr><td>Loyer hors charges${ht}</td><td>${eur(q.lo)}</td></tr><tr><td>${l.chargesMode === 'forfait' ? 'Forfait de charges' : 'Provision pour charges'}${ht}</td><td>${eur(q.ch)}</td></tr>${com && l.tva ? `<tr><td>TVA à 20 %</td><td>${eur(q.tv)}</td></tr>` : ''}<tr class="tot"><td>Total de la période${com && l.tva ? ' (TVA comprise)' : ''}</td><td>${eur(q.e.du)}</td></tr>${q.partial ? `<tr><td>Montant reçu</td><td>${eur(q.e.r)}</td></tr><tr class="tot"><td>Reste dû</td><td>${eur(q.e.du - q.e.r)}</td></tr>` : ''}</table>
-  <p>Paiement reçu le ${fd(q.paid)}.</p><p>Fait à ${esc(l.ville || '…………')}, le ${fd(today())}.</p><p class="sig">Signature :</p>
+  <p>${q.vers.length > 1 ? `Paiements reçus : ${q.vers.map(v => eur(v.m) + (pd(v.d) ? ' le ' + fd(pd(v.d)) : '')).join(' ; ')}.` : `Paiement reçu le ${fd(q.paid)}.`}</p><p>Fait à ${esc(l.ville || '…………')}, le ${fd(today())}.</p><p class="sig">Signature :</p>
   <p class="pf">${q.partial ? 'Ce reçu ne vaut pas quittance.' : com ? (l.tva ? 'Loyer soumis à la TVA : pour servir aussi de facture, ce document doit porter les mentions obligatoires d’une facture (numéros de TVA du bailleur et du locataire, numéro de facture…).' : '') : 'Quittance remise gratuitement au locataire (article 21 de la loi n° 89-462 du 6 juillet 1989).'}</p></div>`;
 }
 function quitText(l, ym) { const d = document.createElement('div'); d.innerHTML = quitPaper(l, ym);
@@ -1415,6 +1472,19 @@ function openQuit(id, ym) {
   <div class="btns"><button class="btn" data-act="qdl" ${d}>Télécharger</button>${inClaude ? '' : `<button class="btn line" data-act="qprint" ${d}>Imprimer</button>`}<button class="btn line" data-act="qcopy" ${d}>Copier le texte</button></div>
   <p class="small" id="dlgSt" role="status"></p><textarea id="qFb" hidden rows="10" aria-label="Texte de la quittance"></textarea>
   <p class="small muted" style="margin-top:10px">${inClaude ? 'Le fichier téléchargé s’ouvre dans le navigateur : imprimez-le, ou choisissez « Enregistrer au format PDF » pour l’envoyer par e-mail.' : 'Pour un PDF : Imprimer, puis « Enregistrer au format PDF ».'} L’envoi par e-mail suppose l’accord du locataire.</p>`);
+}
+function openVers(k, msg) {
+  const [id, ym] = k.split('|'), l = S.logements.find(x => x.id === id); if (!l) return;
+  const e = etat(l, ym), V = versOf(S.pay[k]), rest = r2(Math.max(0, e.du - e.r)), ak = esc(k);
+  openDlg(`<div class="lhead"><h2>Versements ${deM(ymLabel(ym))}</h2><button class="btn line" data-dlg="no">Fermer</button></div>
+  <p><b>${esc(l.nom)}</b>${e.loc ? ' · ' + esc(e.loc) : ''}<br>Dû : <b>${eur(e.du)}</b> · reçu : <b>${eur(e.r)}</b>${rest > 0 ? ` · reste dû : <b>${eur(rest)}</b>` : e.r > e.du + 0.005 ? ` · trop-perçu : <b>${eur(e.r - e.du)}</b>` : ''}</p>
+  ${V.length ? `<table class="tbl"><thead><tr><th>Reçu le</th><th class="num">Montant</th><th><span class="sr">Retirer</span></th></tr></thead><tbody>${V.map((v, i) => `<tr><td>${pd(v.d) ? fd(pd(v.d)) : 'date non notée'}</td><td class="num">${eur(v.m)}</td><td><button type="button" class="btn sm line" data-act="vdel" data-k="${ak}" data-i="${i}" aria-label="Retirer le versement de ${eur(v.m)}${pd(v.d) ? ' reçu le ' + fd(pd(v.d)) : ''}">Retirer</button></td></tr>`).join('')}</tbody></table>` : '<p>Aucun versement noté pour ce mois.</p>'}
+  <h3>Noter un versement</h3>
+  <div class="fgrid">${F('vM', 'Montant reçu', `<input id="vM" inputmode="decimal" value="${rest > 0 ? nf2.format(rest) : ''}">`)}${F('vD', 'Reçu le', `<input id="vD" type="date" value="${iso(today())}">`)}</div>
+  <div class="btns"><button type="button" class="btn" data-act="vadd" data-k="${ak}">Ajouter ce versement</button></div>
+  <p class="small" id="vSt" role="status">${msg ? esc(msg) : ''}</p>
+  <p class="small muted mb0">Chaque versement figure sur le reçu, puis sur la quittance une fois le loyer payé en entier.</p>`);
+  if (msg) { const m = $('#vM'); if (m) m.focus(); }
 }
 function quitDoc(l, ym) {
   const css = $('style').textContent.split('/*paper*/')[1].split('/*/paper*/')[0];
@@ -1986,14 +2056,16 @@ document.addEventListener('click', async ev => {
   const dd = ev.target.closest('[data-dlg]'); if (dd) { const r = askRes; askRes = null; closeDlg(); if (r) r(dd.dataset.dlg === 'yes'); return; }
   const b = ev.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, id = b.dataset.id, ym = b.dataset.ym, l = id ? S.logements.find(x => x.id === id) : null;
-  if (dlg.open && !['qdl', 'qprint', 'qcopy', 'copy'].includes(a)) closeDlg();
+  if (dlg.open && !['qdl', 'qprint', 'qcopy', 'copy', 'vadd', 'vdel'].includes(a)) closeDlg();
   if (a === 'add') { ui.edit = 'new'; go('logements'); }
   else if (a === 'addpdf') { ui.edit = 'new'; ui.pick = true; go('logements'); }
   else if (a === 'addcom') { ui.edit = 'newcom'; go('logements'); }
   else if (a === 'addcompdf') { ui.edit = 'newcom'; ui.pick = true; go('logements'); }
-  else if (a === 'bailcom') { if (BL.ctrl) return; ui.edit = 'newcom'; ui.rePdf = BL.file; go('logements'); }
+  else if (a === 'bailcom') { if (BL.ctrl) return; ui.edit = 'newcom'; ui.rePdf = BL.src; go('logements'); }
   else if (a === 'bailpick') { const i = $('#bailF'); if (i) i.click(); }
   else if (a === 'bailstop') { if (BL.ctrl) BL.ctrl.abort(); }
+  else if (a === 'bailtexte') bailTexte();
+  else if (a === 'bailscan') { if (BL.src && BL.src.kind === 'pdf') bailRun(BL.src, { force: true }); }
   else if (a === 'bailia') bailIA();
   else if (a === 'bailuse') bailUse(b.dataset.k, b);
   else if (a === 'edit') { ui.edit = id; go('logements'); }
@@ -2002,7 +2074,16 @@ document.addEventListener('click', async ev => {
   else if (a === 'demo') { S = demo(); save(); render(); }
   else if (a === 'marche') { LCM.err = false; $$('[data-mk]').forEach(x => { const l = S.logements.find(y => y.id === x.dataset.mk); if (l) x.outerHTML = marcheBlock(l); }); marcheLoad(); }
   else if (a === 'clearex') { S.logements.filter(x => x.exemple).forEach(x => delLog(x.id)); save(); ui.edit = 'new'; go('logements'); toast('Exemple supprimé. Ajoutez votre premier logement.'); }
-  else if (a === 'full' && l) { const k = id + '|' + ym, p = S.pay[k] || {}; S.pay[k] = Object.assign({}, p, { recu: etat(l, ym).du, date: p.date && etat(l, ym).s === 'partiel' ? iso(today()) : p.date || iso(today()) }); ui.flash = k; save(); render(); }
+  else if (a === 'full' && l) { const k = id + '|' + ym, p = S.pay[k] || {}, e = etat(l, ym);
+    // Solde d'un paiement partiel : un versement de plus, daté d'aujourd'hui.
+    if (e.s === 'partiel') setVers(k, [...versOf(p), { m: r2(e.du - e.r), d: iso(today()) }]);
+    else S.pay[k] = Object.assign({}, p, { recu: e.du, date: p.date || iso(today()) });
+    ui.flash = k; save(); render(); }
+  else if (a === 'vers') openVers(b.dataset.k);
+  else if (a === 'vadd') { const k = b.dataset.k, mi = $('#vM'), m = num(mi ? mi.value : ''), d = ($('#vD') || {}).value || iso(today());
+    if (isNaN(m) || m <= 0) { $('#vSt').textContent = 'Indiquez le montant reçu.'; if (mi) mi.focus(); return; }
+    setVers(k, [...versOf(S.pay[k]), { m: r2(m), d }]); ui.flash = k; save(); render(); openVers(k, `Versement de ${eur(m)} noté.`); }
+  else if (a === 'vdel') { const k = b.dataset.k, V = versOf(S.pay[k]).slice(); V.splice(+b.dataset.i, 1); setVers(k, V); save(); render(); openVers(k, 'Versement retiré.'); }
   else if (a === 'quit') openQuit(id, ym);
   else if (a === 'qdl' && l) { const r = await saveFile(`quittance-${slug(l.nom)}-${ym}.html`, quitDoc(l, ym), 'text/html');
     if (r.ok) toast('Quittance téléchargée : ouvrez le fichier pour l’imprimer ou l’enregistrer en PDF.'); else if (r.why === 'declined') toast('Téléchargement annulé.'); else copyText(quitText(l, ym), $('#qFb')); }
@@ -2055,7 +2136,7 @@ document.addEventListener('input', ev => { const t = ev.target;
   if (t.closest('#depBox') && t.id !== 'dLet') depCalc(); });
 document.addEventListener('change', ev => { const t = ev.target, f = t.dataset.f;
   if (t.id === 'impF') return importFile(t);
-  if (t.id === 'bailF') { const f = t.files && t.files[0]; t.value = ''; return bailFile(f); }
+  if (t.id === 'bailF') { const f = t.files ? [...t.files] : []; t.value = ''; return bailFile(f); }
   if (t.form && t.form.id === 'logForm') t.dataset.touched = '1';
   if (t.name === 'type' || t.name === 'bailleurType') autoDuree(t.form);
   if (t.name === 'periode' && t.form) $$('[data-per]', t.form).forEach(x => { x.textContent = perTxt(t.value); });
@@ -2073,10 +2154,11 @@ document.addEventListener('change', ev => { const t = ev.target, f = t.dataset.f
     depStore(); save(); render(); }
   else if (f === 'drl' || f === 'drm' || f === 'dprov') depStore(); });
 document.addEventListener('submit', ev => { if (ev.target.id === 'logForm') { ev.preventDefault(); submitLog(ev.target); } if (ev.target.id === 'depForm') { ev.preventDefault(); submitDep(ev.target); } });
+document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target && (ev.target.id === 'vM' || ev.target.id === 'vD')) { ev.preventDefault(); const b = $('[data-act=vadd]'); if (b) b.click(); } });
 const dropBox = ev => $('#logForm') && ev.dataTransfer && [...(ev.dataTransfer.types || [])].includes('Files') ? $('#pdfBox') : null;
 document.addEventListener('dragover', ev => { const box = dropBox(ev); if (!box) return; ev.preventDefault(); box.classList.toggle('drag', !!(ev.target.closest && ev.target.closest('#pdfBox'))); });
 document.addEventListener('dragleave', ev => { const box = $('#pdfBox'); if (box && !ev.relatedTarget) box.classList.remove('drag'); });
-document.addEventListener('drop', ev => { const box = dropBox(ev); if (!box) return; ev.preventDefault(); box.classList.remove('drag'); const f = ev.dataTransfer.files[0]; if (f) bailFile(f); });
+document.addEventListener('drop', ev => { const box = dropBox(ev); if (!box) return; ev.preventDefault(); box.classList.remove('drag'); const f = [...(ev.dataTransfer.files || [])]; if (f.length) bailFile(f); });
 window.addEventListener('hashchange', () => { if (/^m-/.test(location.hash.slice(1))) return; route(); window.scrollTo(0, 0); });
 init();
 }

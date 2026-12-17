@@ -749,6 +749,21 @@
         put('locataire', lo.name, lo.a, lo.b, ORD && { how: 'deduit', note: 'le bail ne dit pas qui est le locataire : c’est la deuxième partie citée, vérifiez' });
         const c = contactOf(lo.s); if (c) put('contact', c, lo.a, lo.b);
       }
+      // Rubriques à part, souvent dans les formulaires : « Adresse du bailleur : … », « Adresse électronique du locataire : … ».
+      if (bl && !R.bailleurAdr) {
+        const re = /\b(?:adresse|domicile|siege(?:\s+social)?)(?:\s+postale)?\s+(?:du|de\s+la|des)\s+(?:bailleu(?:r|rs|resse)s?|proprietaires?)(?:\s*\([^)\n]{0,30}\))?[ \t]*:?[ \t]*\n?/g; let x;
+        while (!R.bailleurAdr && (x = re.exec(F))) {
+          const b = x.index + x[0].length, one = T.slice(b, lineEnd(b)), adr = partyAddr('demeurant ' + (/\b\d{5}\s*[^\s\d,.]/.test(one) ? one : T.slice(b, lineEnd(lineEnd(b) + 1))));
+          if (adr) put('bailleurAdr', adr, x.index, b + one.length);
+        }
+      }
+      if (lo && !R.contact) {
+        const re = /\b(?:adresse\s+(?:e-?mail|electronique|mail|courriel)|e-?mail|courriel|(?:numero\s+de\s+)?telephone|tel\.?|portable)(?:\s+\(?facultatif\)?)?\s+(?:du|de\s+la|des)\s+(?:co)?(?:locataire|preneur)s?(?:\(s\))?[ \t]*:?[ \t]*\n?/g; let x;
+        while (!R.contact && (x = re.exec(F))) {
+          const b = x.index + x[0].length, c = contactOf(T.slice(b, lineEnd(b)));
+          if (c) put('contact', c, x.index, b + c.length);
+        }
+      }
       const fa = /\bfait a\s+([^,]{2,40}?)\s*,?\s+le\b/.exec(G);
       if (fa) { const v = T.substr(fa.index + fa[0].indexOf(fa[1]), fa[1].length).trim(); if (/^[A-ZÀ-Ý]/.test(v) && !/\d/.test(v)) put('ville', v, fa.index, fa.index + fa[0].length + 12); }
     }

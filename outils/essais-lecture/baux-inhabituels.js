@@ -171,4 +171,54 @@ Il est rappelé que, par acte du 1er juin 2020, le Bailleur a donné à bail au 
 Les parties conviennent qu'à compter du 1er juin 2026, le loyer annuel est porté à 13 500 € HT, payable mensuellement d'avance le 1er de chaque mois.
 Toutes les autres clauses du bail demeurent inchangées.`],
  e: { periode: 'mois', loyer: 1125, activite: /primeur/i, adresse: /4 place du March[ée]/i, bailleur: /MARCH[ÉE] FICTIF/i, locataire: /PRIMEUR FICTIF/i } },
+
+{ n: 'W13 formulaire PDF rempli (valeurs remises après les intitulés)', pages: [
+`CONTRAT DE LOCATION - LOGEMENT VIDE
+Soumis au titre Ier de la loi n° 89-462 du 6 juillet 1989 tendant à améliorer les rapports locatifs.
+I. Désignation des parties
+Nom et prénom du bailleur : M. Jean FORMULAIRE
+Adresse du bailleur : 4 rue du Modèle, 99990 Testville
+Nom et prénom du locataire : Mme Anne CASECOCHEE
+Adresse électronique du locataire : anne.casecochee@exemple.invalid
+II. Objet du contrat
+Adresse du logement : 18 rue des Formulaires, 99990 Testville
+☒ Logement vide ☐ Logement meublé
+Surface habitable : 52 m²
+Nombre de pièces principales : 3
+Classe énergie du logement (DPE) : C
+III. Date de prise d’effet et durée du contrat
+Date de prise d’effet du contrat : 1er avril 2025
+Durée du contrat : trois ans
+IV. Conditions financières
+Montant du loyer mensuel hors charges : 720 euros
+Montant de la provision sur charges : 50 euros par mois
+Le loyer est payable le 5 de chaque mois
+Révision du loyer : le loyer sera révisé chaque année à la date anniversaire du contrat,
+selon la variation de l’indice de référence des loyers (IRL) publié par l’INSEE.
+Trimestre de référence de l’IRL : 2e trimestre 2024
+V. Garanties
+Montant du dépôt de garantie : 720 euros
+Fait à Testville le 15 mars 2025`],
+ e: { type: 'vide', debut: '2025-04-01', duree: 36, loyer: 720, charges: 50, chargesMode: 'provision', depot: 720, jour: 5, trim: 2, dpe: 'C', surface: 52, pieces: 3, ville: /Testville/i, bailleur: /Jean FORMULAIRE/i, bailleurAdr: /4 rue du Mod[èe]le,? 99990 Testville/i, locataire: /Anne CASECOCHEE/i, contact: /anne\.casecochee@exemple\.invalid/i, adresse: /18 rue des Formulaires/i } },
+
+{ n: 'W14 document Word en tableau, cases cochées', pages: [
+`CONTRAT DE LOCATION À USAGE D’HABITATION
+Soumis au titre Ier de la loi n° 89-462 du 6 juillet 1989 tendant à améliorer les rapports locatifs.
+☐ Logement vide    ☒ Logement meublé
+Bailleur\tSCI DES TABLEAUX FICTIFS, représentée par M. Hugo GÉRANT
+Adresse du bailleur\t9 rue de la Cellule, 99980 Grilleville
+Locataire\tM. Paul COLONNE
+Téléphone du locataire\t06 98 76 54 32
+Adresse du logement\t21 boulevard des Lignes, 99980 Grilleville
+Surface habitable\t31 m²
+Date de prise d’effet\t1er septembre 2025
+Durée du contrat\t1 an
+Loyer mensuel hors charges\t540,00 €
+Charges (forfait mensuel)\t40,00 €
+Dépôt de garantie\t1 080,00 €
+Date de paiement\tle 1er de chaque mois
+Classe énergie (DPE)\tE
+Le loyer est révisé chaque année à la date anniversaire du contrat selon l’indice de référence des loyers (IRL) du 1er trimestre.
+Fait à Grilleville, le 20 août 2025.`],
+ e: { type: 'meuble', debut: '2025-09-01', duree: 12, loyer: 540, charges: 40, chargesMode: 'forfait', depot: 1080, jour: 1, trim: 1, dpe: 'E', surface: 31, ville: /Grilleville/i, bailleurType: 'sci', bailleur: /TABLEAUX FICTIFS/i, bailleurAdr: /9 rue de la Cellule,? 99980 Grilleville/i, locataire: /Paul COLONNE/i, contact: '06 98 76 54 32', adresse: /21 boulevard des Lignes/i } },
 ];
